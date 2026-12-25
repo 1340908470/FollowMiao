@@ -44,8 +44,15 @@ function pen(c){
   function l(s,w,...a){p(null,s,w,...a)}
   function at(x,y,r=0,a=1,b=a){c.save();c.translate(x,y);if(r)c.rotate(r);if(a!==1||b!==1)c.scale(a,b)}
   function cut(...a){c.save();trace(a);c.clip()}
+  // Canvas, CG and the Windows bridge retain the current path after painting.
+  // Reuse it for all three passes, including the clip saved for interior detail.
+  function silhouette(path,color,edge){
+    trace(path);c.closePath();
+    end(edge,edge,5.7);end(color,null,0);
+    c.save();c.clip()
+  }
   function back(){c.restore()}
-  return {e,p,l,at,cut,back};
+  return {e,p,l,at,cut,back,silhouette};
 }
 function sparkle(c,x,y,r,col=honey,rot=0){
   const {p,at,back}=pen(c);at(x,y,rot,r);
@@ -74,9 +81,15 @@ function yarn(c,x,y,r,rotation=0){
 // Merge the posed curves BEFORE drawing. A high-resolution binary silhouette
 // gives one consistent outline across moving joints. Filter it along its
 // perimeter to round the inside of each join without blunting the ears.
-function envelope(){
-  const z=2,N=320,O=N/2,mask=new Uint8Array(N*N);
-  const rows=Array.from({length:N},()=>[]);
+const ellipseSamples=Array.from({length:28},(_,i)=>[cos(i*TAU/28),sin(i*TAU/28)]);
+let spareContour;
+function envelope(accel){
+  const z=2,N=320,O=N/2;
+  const scratch=spareContour||{mask:new Uint8Array(N*N)};
+  spareContour=null;
+  const mask=scratch.mask;
+  mask.fill(0);
+  const rows=accel?null:(scratch.rows??=Array.from({length:N},()=>[]));
   const stack=[];
   let m=[z,0,0,z,O,O],first=N*N;
   function at(x,y,r=0,w=1,h=w){
@@ -85,6 +98,10 @@ function envelope(){
   }
   function back(){m=stack.pop()}
   function polygon(A){
+    if(accel){
+      first=min(first,accel.raster(mask.buffer,m,A));
+      return;
+    }
     let lo=N,hi=0,[a,b,c,d,u,v]=m;
     let x=a*A[0]+c*A[1]+u,y=b*A[0]+d*A[1]+v;
     for(let i=2;i<=A.length;i+=2){
@@ -96,7 +113,9 @@ function envelope(){
     }
     for(let i=lo;i<hi;i++){
       let row=rows[i];
-      if(row.length>2||row[0]>row[1])row.sort((a,b)=>a-b);
+      if(row.length===2){
+        if(row[0]>row[1]){const t=row[0];row[0]=row[1];row[1]=t}
+      }else if(row.length>2)row.sort((a,b)=>a-b);
       for(let j=0;j<row.length-1;j+=2)if(row[j+1]>row[j]){
         let index=i*N+row[j];first=min(first,index);mask.fill(1,index,i*N+row[j+1]);
       }
@@ -121,39 +140,38 @@ function envelope(){
     polygon(A)
   }
   function soft(x,y,w,h,r=0){
-    let A=[];
+    const A=[],a=cos(r),b=sin(r);
     for(let j=0;j<28;j++){
-      let dx=w*cos(j*TAU/28),dy=h*sin(j*TAU/28);
-      A.push(x+dx*cos(r)-dy*sin(r),y+dx*sin(r)+dy*cos(r))
+      const dx=w*ellipseSamples[j][0],dy=h*ellipseSamples[j][1];
+      A.push(x+dx*a-dy*b,y+dx*b+dy*a)
     }
     polygon(A)
   }
-  function finish({p,cut},color,edge){
-    if(first===N*N)return;
+  function outline(){
     // Walk the boundary with the solid side to the right.
-    const X=[],Y=[],offset=[1,N,-1,-N],right=[0,-1,-1-N,-N];
-    let i=first,dir=0;
+    const [X,Y,temp,fx,fy,gx,gy]=scratch.buffers??=Array.from({length:7},()=>new Float64Array(3600));
+    const offset=[1,N,-1,-N],right=[0,-1,-1-N,-N];
+    let i=first,dir=0,n=0;
     do{
-      X.push((i%N-O)/z);Y.push(((i/N|0)-O)/z);
+      X[n]=(i%N-O)/z;Y[n++]=((i/N|0)-O)/z;
       i+=offset[dir];
       let d=(dir+3)%4;
       if(mask[i+right[d]])dir=d;
       else if(!mask[i+right[dir]])dir=(dir+1)%4;
-    }while(i!==first&&X.length<3600);
+    }while(i!==first&&n<X.length);
     // Two box filters approximate a Gaussian. Stronger smoothing on concave
     // vertices keeps adjoining shoulders continuous during foreshortening.
-    const n=X.length;
-    function blur(A,k){
-      let sum=0,B=[];
+    function blur(A,k,B){
+      let sum=0;
       for(let j=-k;j<=k;j++)sum+=A[(j+n)%n];
       for(let j=0;j<n;j++){
-        B.push(sum/(k*2+1));sum+=A[(j+k+1)%n]-A[(j+n-k)%n]
+        B[j]=sum/(k*2+1);sum+=A[(j+k+1)%n]-A[(j+n-k)%n]
       }
       return B
     }
     if(n<30)return false;
-    const fx=blur(blur(X,5),5),fy=blur(blur(Y,5),5);
-    const gx=blur(blur(X,11),10),gy=blur(blur(Y,11),10);
+    blur(blur(X,5,temp),5,fx);blur(blur(Y,5,temp),5,fy);
+    blur(blur(X,11,temp),10,gx);blur(blur(Y,11,temp),10,gy);
     let ax=[],ay=[];
     for(let j=0;j<n;j+=6){
       const l=(j+n-11)%n,r=(j+11)%n;
@@ -165,8 +183,14 @@ function envelope(){
     for(let j=0;j<L;j++){
       let k=(j+1)%L;path.push([ax[j],ay[j],(ax[j]+ax[k])/2,(ay[j]+ay[k])/2])
     }
-    p(edge,edge,5.7,...path,[]);
-    p(color,null,0,...path,[]);cut(...path,[]);return true
+    return path
+  }
+  function finish({silhouette},color,edge){
+    if(first===N*N){spareContour=scratch;return false}
+    const path=accel?accel.outline(mask.buffer,first):outline();
+    spareContour=scratch;
+    if(!path)return false;
+    silhouette(path,color,edge);return true
   }
   // Subpixel coverage from the surfaces already drawn behind a limb.
   // Use the same coordinate system as polygon(), including pixel centres.
@@ -1194,7 +1218,7 @@ function cat(c,opt={}){
   const [up,closed,visible,profile,curve,mouth,dizzy,flick]=rig.face;
   const [sleeping,stars,sound,ball]=rig.effects;
   const [lift,rotation,shadowY,width]=rig.root;
-  const contour=envelope(),{shape,soft}=contour;
+  const contour=envelope(c.nativeContour?.raster ? c.nativeContour : null),{shape,soft}=contour;
   // Use the same strokes in the pointer and in the magnified study.
   // Keep a minimum screen weight at cursor scale, with tapered ends.
   const detail=!avatar&&opt.details!==false;

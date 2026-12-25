@@ -4,11 +4,21 @@
 
 ![跟屁喵的七个动作，从左到右是坐好、飞奔、拍击、抱抱、扑球、伸懒腰和打盹](docs/poses.png)
 
-**1.0.3（构建 21）** · [离线试玩](#离线试玩) · [macOS 桌面版](#macos-桌面版) · [开发与测试](#开发与测试) · [GPLv3](LICENSE)
+**1.1.0（构建 22）** · [下载 Windows x64](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-windows-x64.zip) · [下载离线网页](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-web.zip) · [macOS 桌面版](#macos-桌面版) · [开发与测试](#开发与测试) · [GPLv3](LICENSE)
+
+## Windows 桌面版
+
+下载 [Windows x64 便携包](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-windows-x64.zip)，完整解压后双击 `FollowMiao.exe`。面向 Windows 10/11 x64，已在 Windows 11 实测。程序未签名，可在 [发布页](https://github.com/1340908470/FollowMiao/releases/tag/v1.1.0) 核对 SHA-256。运行不需要管理员权限、Python 或 Node.js。
+
+- **暂停与退出**　关掉互动窗口后，桌面小猫会继续跟随。单击任务栏通知区域的猫咪图标可重新打开窗口，右键可以暂停、换猫、调速或退出。也可以在偏好设置底部点「退出跟屁喵」。
+- **桌面金点指针**　默认保留原生指针。在偏好设置或托盘菜单中开启后，当前桌面的箭头、文字、链接、缩放等 10 种标准指针会临时变成金点。应用自定义指针可能保持不变。关闭选项、暂停跟随或退出会还原。
+- **互动窗口**　使用 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。缺少运行时时也可用托盘控制桌面猫。程序不注册开机启动，设置和 WebView2 缓存保存在 `%LOCALAPPDATA%\FollowMiao`。
+
+金点开启时，另一个跟屁喵进程负责在主程序意外退出时还原指针。请勿同时强行结束两个进程。若仍需恢复，请在 Windows「鼠标属性 → 指针」里重新应用你的指针方案。
 
 ## 离线试玩
 
-下载并解压 [源码压缩包](https://github.com/1340908470/FollowMiao/archive/refs/heads/main.zip)，用浏览器打开 `site/reach.html`。网页不需要安装依赖，鼠标跟随只在页面内生效。
+解压 [离线网页包](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-web.zip)，用浏览器打开 `site/reach.html`。网页不需要安装依赖，鼠标跟随只在页面内生效。
 
 | 想试什么 | 操作 |
 | --- | --- |
@@ -33,7 +43,7 @@ open release/跟屁喵.app
 
 ## 开发与测试
 
-网页和 macOS 桌面版共用同一套 JavaScript 动画。修改 [project/Source](project/Source) 后，从仓库根目录执行下面的命令。Windows 使用 `python`，macOS 可替换为 `python3`。
+Windows、macOS 和网页共用同一套 JavaScript 动画。1.1.0 会复用小猫的轮廓和中间缓冲区，减少每帧跨语言绘图调用。修改 [project/Source](project/Source) 后，从仓库根目录执行下面的命令。Windows 使用 `python`，macOS 可替换为 `python3`。
 
 ```sh
 python dev.py build
@@ -42,16 +52,20 @@ python dev.py test
 
 `build` 只需 Python 3，生成两个离线网页。`test` 会重新生成网页，再通过 Node.js 运行 16 个测试脚本、逐帧回放和拖动扫描。直接运行 `python dev.py` 等同于 `test`。无需安装 npm 包。
 
+构建 Windows x64 版需要 Python 3、Visual Studio 2022 17.8 或更新版本的 C++ 桌面开发工具、Windows SDK 和 CMake。首次运行会下载并校验固定版本的 [QuickJS-NG](https://github.com/quickjs-ng/quickjs/tree/v0.19.0) 和 [WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3856.49)。在仓库根目录运行 `python project/Windows/build.py --test`，完成后在 `project/release/` 里取便携包。
+
 | 修改目标 | 入口 |
 | --- | --- |
 | 姿势、骨架、轮廓与遮挡 | [cat.js](project/Source/cat.js) |
 | 追逐、站位、落爪、步态与尾巴 | [motion.js](project/Source/motion.js) |
 | 网页互动、毛线球与图鉴 | [page.js](project/Source/page.js) · [page.html](project/Source/page.html) · [style.css](project/Source/style.css) |
+| Windows 窗口、托盘与金点 | [app.cpp](project/Windows/app.cpp) · [web.cpp](project/Windows/web.cpp) · [cursor.cpp](project/Windows/cursor.cpp) |
+| Windows 桌面跟随与绘制 | [desktop.cpp](project/Windows/desktop.cpp) · [engine.cpp](project/Windows/engine.cpp) · [contour.cpp](project/Windows/contour.cpp) |
 | Mac 窗口与菜单 | [主程序](project/Source/main.swift) · [进程管理](project/Source/DesktopClient.swift) |
 | 桌面猫与绘制计时 | [独立进程](project/Desktop/main.swift) · [Companion](project/Source/Companion.swift) · [FrameTrace](project/Source/FrameTrace.swift) |
 | 系统指针与恢复 | [Pointer](project/Pointer) |
 
-[原生构建与测试说明](project/README.md) 包含 Swift 离屏、真实浮窗和进程隔离测试。逐帧页中的「上版」读取 [历史动作代码](checks/baseline)，仅用于动作比较。
+[原生构建与测试说明](project/README.md) 包含 Windows 离屏、浮窗、指针还原与 WebView2 测试，以及 Mac 的 Swift 绘制和进程隔离测试。逐帧页中的「上版」读取 [历史动作代码](checks/baseline)，仅用于动作比较。
 
 ## 许可证
 

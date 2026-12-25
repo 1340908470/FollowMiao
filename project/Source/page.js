@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s));
-const mac=window.webkit?.messageHandlers?.pet;
-const send=(type,data)=>mac?.postMessage({type,data});
+const host=window.webkit?.messageHandlers?.pet || window.followMiaoHost;
+const send=(type,data)=>host?.postMessage({type,data});
 const icons={
   arrow:'M4 3 21 13 13.5 14.5 10 21Z',
   film:'M5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3 M3 8H21 M8 3 10 8 M14 3 16 8 M10 12 15 14.5 10 17Z',
@@ -39,9 +39,9 @@ function clean(raw={}){
   for(const a of ['prints','reduce'])if(typeof raw[a]==='boolean')prefs[a]=raw[a];
   for(const a of ['scale','rate'])if(Number.isFinite(raw[a]))prefs[a]=clamp(raw[a],a==='rate'?50:65,160);
 }
-if(!mac)try{clean(JSON.parse(localStorage.getItem('tail.v1')||'{}')||{})}catch{}
+if(!host)try{clean(JSON.parse(localStorage.getItem('tail.v1')||'{}')||{})}catch{}
 function save(){
-  if(mac)send('prefs',prefs);
+  if(host)send('prefs',prefs);
   else try{localStorage.setItem('tail.v1',JSON.stringify(prefs))}catch{}
 }
 let noticeTimer;
@@ -67,14 +67,14 @@ for(const id of ['reduce','prints'])$('#'+id).onclick=()=>{
   prefs[id]=!prefs[id];if(id==='reduce')setPlaying(false);settings();save()
 };
 $('#reset').onclick=()=>{clean();refresh();save()};
-$('#desktop').hidden=!mac;$('#nativeHelp').hidden=!mac;
+$('#desktop').hidden=!host;$('#nativeHelp').hidden=!host;
 $('#desktop').onclick=()=>send('enable',!enabled);
-$('#dot').hidden=!mac;
+$('#dot').hidden=!host;
 $('#dot').onclick=()=>send('dot',$('#dot').getAttribute('aria-checked')!=='true');
 window.receivePrefs=(obj,on,dot)=>{
   clean(obj);enabled=!!on;mark($('#dot'),dot,'checked');$('#dot').disabled=!enabled;refresh();
 };
-$('#full').hidden=!!mac||!document.fullscreenEnabled;
+$('#full').hidden=!!host||!document.fullscreenEnabled;
 $('#full').onclick=async()=>{
   try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
   catch{notify('当前浏览器无法切换全屏')}
@@ -391,7 +391,7 @@ $('#export').onclick=()=>{
     cat(c,{id:clip.id,coat:prefs.coat,dir,t:i/clip.frames,x:(i%8+.5)*cell,y:(Math.floor(i/8)+.52)*cell,unit:cell/146,shadow:false});
   const name='Miao-'+prefs.coat+'-'+clip.id+'-d'+dir+'-'+clip.frames+'x256.png';
   const data=out.toDataURL('image/png');
-  if(mac)send('export',{name,image:data.split(',')[1]});
+  if(host&&!window.followMiaoHost)send('export',{name,image:data.split(',')[1]});
   else{const a=document.createElement('a');a.href=data;a.download=name;a.click()}
 };
 window.exportResult=ok=>notify(ok?'精灵图已保存':'未能保存，请换个位置再试');
@@ -433,8 +433,8 @@ function mode(toSheet){
   else{hero=intro=true;first=null;clearPlayback()}
   layout()
 }
-$('#playTab').onclick=()=>{if(!mac)location.hash='play';mode(false)};
-$('#sheetTab').onclick=()=>{if(!mac)location.hash='sheet';mode(true)};
+$('#playTab').onclick=()=>{if(!host)location.hash='play';mode(false)};
+$('#sheetTab').onclick=()=>{if(!host)location.hash='sheet';mode(true)};
 window.onhashchange=()=>{if((location.hash==='#sheet')!==onSheet)mode(!onSheet)};
 window.onkeydown=e=>{
   if(e.key==='Escape'){
@@ -452,7 +452,7 @@ function armPreview(){
   if(!previewRequest&&previewMode)previewRequest=requestAnimationFrame(tick);
 }
 window.receivePreview=mode=>{
-  if(!mac||mode===previewMode)return;
+  if(!host||mode===previewMode)return;
   previewMode=mode;
   if(!mode&&previewRequest){cancelAnimationFrame(previewRequest);previewRequest=0}
   previous=performance.now();
@@ -471,7 +471,7 @@ window.onresize=layout;
 document.onvisibilitychange=()=>{previous=performance.now()};
 window.onblur=()=>{friend?.drop();watcher?.drop();if(grab){grab=null;ball.vx=ball.vy=0}};
 refresh();mode(location.hash==='#sheet');armPreview();
-if(mac)send('ready',true);
+if(host)send('ready',true);
 
 // Native bitmap cursors keep the hotspot pinned between animation frames.
 function pointer(name,draw){

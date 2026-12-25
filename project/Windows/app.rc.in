@@ -1,0 +1,29 @@
+#pragma code_page(65001)
+// Embedded resources @DESKTOP_DIGEST@ @PAGE_DIGEST@ @ICON_DIGEST@
+#include <windows.h>
+1 ICON "@CMAKE_CURRENT_SOURCE_DIR@/Cat.ico"
+101 RCDATA "@GENERATED@/desktop.js"
+102 RCDATA "@GENERATED@/play.html"
+1 VERSIONINFO
+ FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,@BUILD_NO@
+ PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,@BUILD_NO@
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+   BLOCK "080404B0"
+   BEGIN
+     VALUE "FileDescription", "跟屁喵 · FollowMiao"
+     VALUE "ProductName", "跟屁喵"
+     VALUE "OriginalFilename", "FollowMiao.exe"
+     VALUE "FileVersion", "@PROJECT_VERSION@.@BUILD_NO@"
+     VALUE "ProductVersion", "@PROJECT_VERSION@"
+     VALUE "LegalCopyright", "FollowMiao contributors · GPL-3.0-only"
+   END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+   VALUE "Translation", 0x0804, 1200
+ END
+END
