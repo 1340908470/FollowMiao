@@ -4,7 +4,7 @@
 
 ![跟屁喵的七个动作，从左到右是坐好、飞奔、拍击、抱抱、扑球、伸懒腰和打盹](docs/poses.png)
 
-**1.1.0（构建 22）** · [下载 Windows x64](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-windows-x64.zip) · [下载离线网页](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-web.zip) · [macOS 桌面版](#macos-桌面版) · [开发与测试](#开发与测试) · [GPLv3](LICENSE)
+**1.1.0（构建 22）** · [下载 Windows x64](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-windows-x64.zip) · [下载 macOS（Apple 芯片）](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-macos-arm64.zip) · [下载离线网页](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-web.zip) · [开发与测试](#开发与测试) · [GPLv3](LICENSE)
 
 ## Windows 桌面版
 
@@ -29,15 +29,17 @@
 
 ## macOS 桌面版
 
-跨应用跟随需要 Apple 芯片、macOS 13 或更高版本。先安装 Xcode 命令行工具和 Python 3，再从仓库根目录构建。
+适用于 Apple 芯片和 macOS 13 或更高版本。下载 [Mac 版 ZIP](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-macos-arm64.zip)，在 Mac 上解压，把「跟屁喵.app」拖进「应用程序」并打开。应用使用临时签名，未经 Apple 公证。如果首次打开时系统提示无法验证开发者，请先核对 [SHA-256](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/SHA256SUMS.txt) 并参阅 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。
+
+关闭互动窗口后小猫会继续跟随，点菜单栏的猫爪可以暂停或退出。金点指针依赖 macOS 非公开接口，可以在偏好设置中单独关闭。桌面版运行时读取指针位置和鼠标按键，偏好设置保存在本机。
+
+如需从源码构建，先安装 Xcode 命令行工具和 Python 3，再从仓库根目录执行以下命令。
 
 ```sh
 cd project
 bash build.sh
 open release/跟屁喵.app
 ```
-
-应用使用本机临时签名。关闭互动窗口后小猫会继续跟随，点菜单栏的猫爪可以暂停或退出。金点指针依赖 macOS 非公开接口，可以在偏好设置中单独关闭。桌面版运行时读取指针位置和鼠标按键，偏好设置保存在本机。
 
 1.0.3 将桌面跟随和绘制移入独立进程 `FollowDesktop`，以减少互动窗口繁忙时的停顿。若切换应用时拍击出现停顿，可以从菜单栏启动「排查卡顿（20 秒）」，查看报告中标注的运行模式和绘制间隔。
 

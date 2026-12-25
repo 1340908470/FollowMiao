@@ -56,7 +56,7 @@ jobs:
           test -x "$app/Contents/Helpers/FollowDesktop"
           test -x "$app/Contents/Helpers/DotPointer"
           for exe in "$app/Contents/MacOS/FollowCat" "$app/Contents/Helpers/"*; do
-            lipo -verify_arch arm64 "$exe"
+            test "$(lipo -archs "$exe")" = arm64
           done
           shasum -a 256 "$file"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
