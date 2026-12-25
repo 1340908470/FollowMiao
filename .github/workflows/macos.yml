@@ -1,0 +1,56 @@
+name: macOS build and native checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/macos.yml
+      - project/Source/Info.plist
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: project
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build for Apple silicon and verify ad hoc signature
+        run: |
+          bash build.sh
+          codesign --verify --deep --strict "release/跟屁喵.app"
+          file "release/跟屁喵.app/Contents/MacOS/FollowCat"
+      - name: Compare offscreen frames with 1.0.3
+        run: |
+          git show 7756e0b4cd20f0e78970afec97d6042d7a37490e:project/Source/cat.js > "$RUNNER_TEMP/previous.js"
+          swiftc -O Source/Canvas.swift Test/Render/main.swift -o "$RUNNER_TEMP/Render"
+          if [[ "$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Source/Info.plist)" == "1.1.0" ]]; then
+            "$RUNNER_TEMP/Render" "$RUNNER_TEMP/previous.js"
+          else
+            "$RUNNER_TEMP/Render"
+          fi
+      - name: Test native drawing and desktop input
+        run: |
+          swiftc -O Source/{Canvas,Companion,FrameTrace}.swift Test/Native/main.swift -o "$RUNNER_TEMP/Native"
+          "$RUNNER_TEMP/Native"
+      - name: Prepare portable app
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Source/Info.plist)
+          file="FollowMiao-$version-macos-arm64.zip"
+          ditto -c -k --keepParent "release/跟屁喵.app" "$file"
+          shasum -a 256 "$file"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FollowMiao-macos-arm64
+          path: project/FollowMiao-*-macos-arm64.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
