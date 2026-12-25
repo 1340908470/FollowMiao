@@ -2,10 +2,18 @@ name: macOS build and native checks
 
 on:
   workflow_dispatch:
+    inputs:
+      host:
+        description: Build host (the app always targets arm64)
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-15
+          - macos-15-intel
   push:
     branches: [main]
     paths:
-      - .github/workflows/macos.yml
       - project/Source/Info.plist
 
 permissions:
@@ -13,7 +21,7 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-26
+    runs-on: ${{ inputs.host || 'macos-26' }}
     timeout-minutes: 12
     defaults:
       run:
@@ -47,6 +55,9 @@ jobs:
           test -x "$app/Contents/MacOS/FollowCat"
           test -x "$app/Contents/Helpers/FollowDesktop"
           test -x "$app/Contents/Helpers/DotPointer"
+          for exe in "$app/Contents/MacOS/FollowCat" "$app/Contents/Helpers/"*; do
+            lipo -verify_arch arm64 "$exe"
+          done
           shasum -a 256 "$file"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
