@@ -23,6 +23,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Test native drawing and desktop input
+        run: |
+          swiftc -Onone -g Source/{Canvas,Companion,FrameTrace}.swift Test/Native/main.swift -o "$RUNNER_TEMP/Native"
+          "$RUNNER_TEMP/Native"
       - name: Build for Apple silicon and verify ad hoc signature
         run: |
           bash build.sh
@@ -37,10 +41,6 @@ jobs:
           else
             "$RUNNER_TEMP/Render"
           fi
-      - name: Test native drawing and desktop input
-        run: |
-          swiftc -O Source/{Canvas,Companion,FrameTrace}.swift Test/Native/main.swift -o "$RUNNER_TEMP/Native"
-          "$RUNNER_TEMP/Native"
       - name: Prepare portable app
         run: |
           version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Source/Info.plist)

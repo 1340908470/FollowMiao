@@ -3,14 +3,18 @@ import JavaScriptCore
 
 // No event injection, screen capture or system pointer changes. Supply
 // synthetic samples to the real AppKit panel, then check its own pixels.
+setbuf(stdout,nil)
 NSApplication.shared.setActivationPolicy(.prohibited)
 let source=try ["cat","motion"].map { try String(contentsOfFile:"Source/\($0).js",encoding:.utf8) }.joined(separator:"\n")
 let pet=Companion(source:source)
+// Test the full set of transitions independently of the host's preferences.
+pet.choices.reduce=false
 let view=pet.view,js=view.painter.js
 precondition(pet.panel.ignoresMouseEvents && !pet.panel.isVisible)
 // The off-screen test supplies its own pointer stream and needs only
 // a coordinate space when run without a WindowServer display.
 let screen=NSScreen.main?.frame ?? CGRect(x:0,y:0,width:1440,height:900)
+print("AppKit test screen",screen)
 if CommandLine.arguments.contains("--cadence") {
     // Count draw callbacks in this app only. Do not install the dot helper.
     var stamps=[Double]()
@@ -72,6 +76,7 @@ func containsPad(_ pt:CGPoint)->Bool {
     return bytes[address+3]>220 && bytes[address]<50 && bytes[address+1]<50
 }
 for scale in [65,100,160] {
+    print("Checking strikes at scale",scale)
     pet.choices.scale=scale
     for target in sample {
         for button in 1...3 {
@@ -87,7 +92,7 @@ for scale in [65,100,160] {
                     checked=true
                 }
             }
-            precondition(checked)
+            precondition(checked,"Missing contact at scale \(scale), target \(target), button \(button)")
             count+=1
         }
     }
@@ -130,7 +135,7 @@ for pt in sample {
             stepping=adjusting
             box=pet.panel.frame
         } else {
-            precondition(pet.panel.frame==box, "panel moved between stationary hits")
+            precondition(pet.panel.frame==box, "panel moved at \(pt), frame \(i), from \(box) to \(pet.panel.frame)")
         }
         if js.evaluateScript("!!desktopFrame.strike?.contact")!.toBool() {
             let serial=Int(js.evaluateScript("desktopFrame.serial")!.toInt32())
@@ -142,7 +147,7 @@ for pt in sample {
             if !containsPad(pt) {misses+=1}
         }
     }
-    precondition(seen==[1,2,1,2,1,2])
+    precondition(seen==[1,2,1,2,1,2],"Unexpected hit sequence \(seen) at \(pt)")
 }
 print("Stationary alternating AppKit hits:",repeated)
 let extensionScreen=CGRect(x:screen.maxX,y:screen.minY,width:screen.width,height:screen.height)
