@@ -1,0 +1,10 @@
+project/release/
+project/Miao.html
+__pycache__/
+.DS_Store
+Thumbs.db
+*.app/
+*.zip
+*.log
+/context/
+/从这里开始.html

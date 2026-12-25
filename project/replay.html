@@ -1,0 +1,214 @@
+<!doctype html><html lang="zh"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>跟屁喵 · 尾巴与步态</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#ebebeb;color:#171716;font:600 15px -apple-system,"PingFang SC",sans-serif;min-height:100svh;display:grid;grid-template-rows:auto 1fr auto;justify-items:center}
+header{width:100%;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:clamp(16px,3.5vw,38px);gap:12px}
+header a{justify-self:end}
+header b{font-size:clamp(18px,2.7vw,24px);letter-spacing:-.045em}header small{font-size:13px;border-left:1px solid #c4c4c2;margin-left:16px;padding-left:16px;font-weight:500;letter-spacing:.02em;color:#585856}
+a{color:inherit;text-decoration:none;font-size:14px;background:#ffffff9c;padding:10px 15px;border-radius:24px}
+canvas{width:min(96vw,74svh,730px);aspect-ratio:448/324;align-self:center;cursor:pointer;touch-action:manipulation}
+footer{width:min(594px,94vw);padding:18px 0 clamp(32px,11.6svh,112px);display:grid;gap:20px}
+nav,section{display:flex;align-items:center;justify-content:space-between;gap:16px}
+nav>div{background:#dadad8;border-radius:60px;padding:4px;display:flex}
+button{font:inherit;border:0;border-radius:60px;cursor:pointer;color:#63635f;background:none;padding:10px clamp(10px,2.35vw,16px);white-space:nowrap}
+button[aria-pressed=true]{color:#171716;background:#fefefb;box-shadow:0 2px 6px #0001}
+button:hover,a:hover{color:black;background:white}
+#pause{background:#181817;color:white;font-size:16px;width:38px;height:38px;padding:0;display:grid;place-items:center}
+input{margin:0;flex:1;min-width:0;accent-color:#e9ae21;cursor:ew-resize}
+output{color:#66635d;font-size:13px;width:44px;text-align:right;white-space:nowrap}
+header nav{gap:0;flex-wrap:wrap;justify-content:center}
+header nav button{padding:10px 17px}
+header nav button[aria-pressed=true]{background:#ffbf24;box-shadow:none}
+@media(max-width:924px){header{grid-template-columns:1fr auto;padding-bottom:0}header nav{grid-column:1/-1;grid-row:2;justify-self:center}canvas{width:min(96vw,62svh)}}
+@media(max-width:590px){header small{margin-left:9px;padding-left:9px}nav{gap:6px}button{font-size:14px;padding:9px clamp(3px,calc(5.6vw - 15px),12px)}nav>div{padding:3px}}
+@media(max-height:770px){canvas{width:min(88vw,65svh)}header{padding:12px 18px}footer{gap:12px;padding:8px 0 clamp(14px,7svh,50px)}}
+button:disabled{color:#aaa9a4;background:none;box-shadow:none;cursor:default}
+header nav button{padding-inline:clamp(5px,1vw,13px)}
+@media(max-width:1100px){header{grid-template-columns:1fr auto}header nav{grid-column:1/-1;grid-row:2;justify-self:center}}
+@media(max-width:550px){header nav{width:100%;justify-content:space-evenly}header nav button{font-size:clamp(12px,3.25vw,14px);padding:9px clamp(2px,.73vw,6px)}}
+@media(max-width:355px){header nav button,footer button{font-size:12px}header nav button{padding-inline:1px}header{padding-inline:10px}}
+</style>
+<header><b>跟屁喵<small>尾巴与步态</small></b>
+<nav aria-label="试验场景">
+<button data-scene="vertical" aria-pressed="true">直跑</button><button data-scene="yarn" aria-pressed="false">抓球</button><button data-scene="drag" aria-pressed="false">拖动</button><button data-scene="turn" aria-pressed="false">换向</button><button data-scene="dip" aria-pressed="false">下探</button><button data-scene="walk" aria-pressed="false">行走</button><button data-scene="chase" aria-pressed="false">追跑</button><button data-scene="side" aria-pressed="false">右上方</button><button data-scene="high" aria-pressed="false">正上方</button><button data-scene="near" aria-pressed="false">近处</button><button data-scene="low" aria-pressed="false">左下方</button>
+</nav>
+<a href="reach.html#play">自由试玩 ↗</a></header>
+<canvas width="1344" height="972" aria-label="猫咪尾巴与步态，点击重播"></canvas>
+<footer><section><button id="pause" aria-label="暂停">Ⅱ</button><input type="range" aria-label="逐帧查看" min="0" max="189" value="0"><output>准备</output></section>
+<nav>
+  <div><button data-hand="1" aria-pressed="false">向上</button><button data-hand="2" aria-pressed="true">向下</button></div>
+  <div><button data-ink="on" aria-pressed="true">新版</button><button data-ink="old" aria-pressed="false">上版</button><button data-ink="off" aria-pressed="false">剪影</button><button data-ink="joints" aria-pressed="false">关节</button></div>
+  <div><button data-speed=".5" aria-pressed="true">半速</button><button data-speed="1" aria-pressed="false">原速</button></div>
+</nav></footer>
+<script>
+/*SOURCE*/
+const cv=document.querySelector('canvas'),ctx=cv.getContext('2d'),bar=document.querySelector('input'),stateText=document.querySelector('output'),toggle=document.querySelector('#pause');
+ctx.scale(3,3);
+const previous=/*BASELINE*/null;
+if(!previous)document.querySelector('[data-ink="old"]').remove();
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+let speed=.5,current=2,frame=reduced.matches?60:12,playing=!reduced.matches,prevTime=0,mode='on',scene='vertical';
+const frameCount=Number(bar.max)+1,samples=new Map();
+function generate(button,scene,Controller){
+  if(scene==='vertical')return vertical(button===1?'up':'down',Controller);
+  if(scene==='dip')return dip(button);
+  if(['turn','drag','walk'].includes(scene))return across(button,scene,Controller);
+
+  const chase=scene==='chase',side=scene==='side',near=scene==='near',low=scene==='low';
+  const angle=(side?36:low?-143:0)*degree;
+  let x=310+105*sin(angle),y=190-(near?19:105)*cos(angle);
+  const f=new Controller(310,190);
+  if(chase){x=360;y=190}
+  const advanceOne=()=>{f.follow(x,y,108,[0,0,1000,1000],false);return f.step(1/160,108)};
+  for(let i=0;i<160;i++)advanceOne();
+  // Keep the camera on the same simulated world point for both controllers.
+  const radius=near?19:108*.44;
+  const ox=x-radius*(chase?1:sin(angle)),oy=y+radius*(chase?0:cos(angle)),unit=chase?1.21:2.37;
+  const states=Array.from({length:frameCount},(_,i)=>{
+    if(chase){x=360+183*ease((i-22)/105);y=190-28*ease((i-22)/105)}
+    else if(i===32)f.tap(x,y,button);
+    const p=advanceOne();
+    return {...p,x:(f.x-ox)*unit,y:(f.y-oy)*unit,unit,px:(x-ox)*unit,py:(y-oy)*unit};
+  });
+  const cx=chase?84:side?234:low?219:224,cy=near?149:chase?178:low?154:169;
+  for(const p of states){p.x+=cx;p.y+=cy;p.px+=cx;p.py+=cy}
+  return states;
+}
+// Both versions consume the same movement at the same timestamps.
+// Only pointer coordinates are supplied, just as on the desktop.
+function across(button,scene,Controller){
+  const turn=scene==='turn',drag=scene!=='walk',side=button===1?-1:1;
+  const f=new Controller(500,350);
+  const unit=turn?1.58:drag?2.16:1.78;
+  const X=224-side*(turn?34:drag?30:47)*unit,Y=turn?142:drag?153:149;
+  let x=0,y=0;
+  function step(i){
+    if(turn){
+      const move=ease((i-34)/65)-ease((i-103)/66);
+      x=500+side*(43+76*move);y=371-71*move
+    }else if(drag){
+      const move=ease((i-35)/107);
+      x=500+side*(42+62*move);y=379-8*move
+    }else{
+      x=500+side*(46+35*ease((i-15)/32)+65*ease((i-20)/136));
+      y=361+20*ease((i-15)/121)
+    }
+    f.follow(x,y,108,[0,0,1000,1000],false);
+    if(drag&&i===15)f.press(x,y,1);
+    const p=f.step(1/160,108);
+    if(i<0)return;
+    return {...p,x:X+(f.x-500)*unit,y:Y+(f.y-350)*unit,unit,px:X+(x-500)*unit,py:Y+(y-350)*unit}
+  }
+  for(let i=0;i<160;i++)step(-1);
+  return Array.from({length:frameCount},(_,i)=>step(i))
+}
+// A held pose study. Both ends reproduce the 48° and 75° views,
+// switching between them without resetting the wrists or the light.
+function dip(button){
+  const side=button===1?-1:1;
+  return Array.from({length:frameCount},(_,i)=>{
+    const lift=ease((i-21)/58)-ease((i-117)/58);
+    const angle=(48+27*lift)*degree;
+    const u=side*48*cos(angle),v=48*sin(angle);
+    const s=gripPose(u,v,side,.15,.8);
+    const unit=2.38,x=224-2*side*unit,y=142;
+    return {id:'drag',t:.15,strike:s,unit,x,y,
+      px:x+u*unit,py:y+v*unit,
+      degrees:Math.round(angle/degree)}
+  });
+}
+// Identical pointer samples for the upward and downward passes. Leave the
+// pointer still after the final approach so the tail can settle in real time.
+function vertical(scene,Controller){
+  const down=scene==='down',sign=down?1:-1;
+  const f=new Controller(500,470),unit=1.36;
+  const dy=118;
+  const sample=i=>{
+    const y=470+sign*(48+dy*ease((i-5)/64));
+    const x=500;
+    f.follow(x,y,108,[0,0,1000,1000],false);
+    const p=f.step(1/160,108);
+    return {...p,unit,x:224+(f.x-500)*unit,y:162+(f.y-470-sign*dy/2)*unit,
+      px:224+(x-500)*unit,py:162+(y-470-sign*dy/2)*unit};
+  };
+  for(let i=0;i<160;i++)sample(-1);
+  return Array.from({length:frameCount},(_,i)=>sample(i))
+}
+
+function gripping(){return ['turn','drag','yarn','dip'].includes(scene)}
+function sample(){
+  // Change only the drawing behind the cursor when toggling the prop.
+  const motion=scene==='yarn'?'drag':scene;
+  const old=mode==='old',key=motion+current+old;
+  if(!samples.has(key))samples.set(key,generate(current,motion,old?previous.Follower:Follower));
+  return samples.get(key)
+}
+function paint(){
+  const i=Math.floor(frame),p=sample()[i],chase=scene==='chase'||scene==='walk'||scene==='vertical';
+  // Only a step or a run needs to reset its starting position.
+  cv.style.opacity=playing&&scene!=='dip'&&(chase||gripping())?ease(Math.min(frame,frameCount-frame)/12):1;
+  const draw=mode==='old'?previous.cat:cat;
+  ctx.clearRect(0,0,448,324);
+  ctx.save();
+  if(scene==='yarn'||scene==='drag'){
+    ctx.translate(224,162);ctx.scale(.865,.865);ctx.translate(-224,-162);
+    if(scene==='yarn'){
+      const r=p.unit*30;
+      drawYarnBall(ctx,{x:p.px,y:p.py,r,angle:(p.px-sample()[0].px)/r},448);
+    }
+  }
+  draw(ctx,{...p,details:mode!=='off',joints:mode==='joints',button:current});
+  bar.value=i;
+  if(gripping()){
+    stateText.value=p.degrees?p.degrees+'°':p.strike?.grip?(p.strike.exchange>.25?'换向':i>171?'抓稳':p.strike.load>.4?'压低':'拖动'):p.strike?'伸爪':'准备';
+  }
+  const {e}=pen(ctx),{px:x,py:y}=p,size=gripping()?.535:chase?.63:.8;
+  e(paper,x,y,10*size);e(ink,x,y,8.8*size);e('#FFBD20',x,y,7*size);
+  ctx.restore();
+  if(gripping())return;
+  if(scene==='vertical'){
+    stateText.value=p.id==='run'?'跑动':p.id==='walk'?'迈步':i<32?'准备':
+      p.tailCarry>=.97?'站稳':p.tailCarry>.50?'摆尾':i<175?'落尾':'放松';
+    return;
+  }
+  stateText.value=chase?(p.id==='run'?'飞奔':p.id==='walk'?'走动':i<32?'准备':'站稳'):
+    p.adjusting?'侧步':!p.strike?(i<32?'准备':'站稳'):
+    p.strike.contact?'拍到':p.t<.205?'蓄力':p.t<.375?'出爪':p.t<.74?'收爪':'站稳';
+}
+function play(on){playing=on;toggle.textContent=on?'Ⅱ':'▶';toggle.setAttribute('aria-label',on?'暂停':'继续')}
+function replay(){frame=12;play(true);paint()}
+function stepFrame(ms){
+  if(playing&&!document.hidden){
+    if(prevTime)frame=(frame+Math.min(45,ms-prevTime)*.16*speed)%frameCount;
+    paint();
+  }
+  prevTime=ms;requestAnimationFrame(stepFrame);
+}
+toggle.onclick=()=>{play(!playing);paint()};
+bar.oninput=()=>{play(false);frame=Number(bar.value);paint()};
+cv.onclick=replay;
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  for(const c of b.parentNode.children)c.setAttribute('aria-pressed',String(c===b));
+  if(b.dataset.scene){
+    const sameTrack=['yarn','drag'].includes(scene)&&['yarn','drag'].includes(b.dataset.scene);
+    scene=b.dataset.scene;
+    const sideways=gripping()||scene==='walk'||scene==='chase';
+    for(const ctrl of document.querySelectorAll('[data-hand]')){
+      ctrl.disabled=scene==='chase';
+      const side=ctrl.dataset.hand==='1'?'左':'右';
+      ctrl.textContent=scene==='vertical'?(side==='左'?'向上':'向下'):sideways&&scene!=='chase'?'向'+side:side+'爪';
+    }
+    if(sameTrack)return paint();
+    if(playing)frame=12;
+    else frame=scene==='vertical'?60:scene==='dip'?16:gripping()?114:sideways?79:sample().findIndex(p=>p.strike?.contact)+2;
+  }
+  else if(b.dataset.hand){current=Number(b.dataset.hand);if(playing)frame=12}
+  else if(b.dataset.ink){
+    mode=b.dataset.ink;
+    document.querySelector('header small').textContent=mode==='joints'?'金色为主爪':'尾巴与步态';
+  }
+  else{speed=Number(b.dataset.speed);play(true)}
+  paint()
+});
+reduced.addEventListener('change',e=>{if(e.matches){play(false);paint()}});
+play(playing);paint();requestAnimationFrame(stepFrame);
+</script></html>

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#faf8f1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:">
+<title>跟屁喵 · 会追鼠标的小猫</title>
+<style>/*CSS*/</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 42 42" aria-hidden="true"><g transform="rotate(-9 21 23)"><path fill="#060606" d="M6 21Q5 -1 9 1Q10 1 17 11Q19 14 22 11Q31 1 31 6Q33 8 33 22Q32 39 17 36Q5 35 6 21 M19 32Q29 26 31 35Q34 39 37 37Q40 36 38 39Q36 42 31 40Z"/><g fill="none" stroke="#ffc72c" stroke-width="1.75"><ellipse cx="13" cy="23" rx="2.9" ry="3.25"/><ellipse cx="23" cy="24" rx="3.15" ry="3.4"/></g></g></svg><span>跟屁喵</span></div>
+  <nav aria-label="切换视图">
+    <button id="playTab" aria-pressed="true">互动区</button>
+    <button id="sheetTab" aria-pressed="false">动作图鉴</button>
+  </nav>
+  <div class="tools"><div id="coats" role="group" aria-label="选择小猫"></div>
+    <button id="desktop" aria-label="桌面跟随" role="switch" aria-checked="false" hidden><span>桌面跟随</span><i></i></button>
+    <button id="full" class="circle" data-icon="full" title="全屏" aria-label="全屏"></button>
+    <button id="gear" class="circle" data-icon="tune" aria-label="偏好设置" title="偏好设置" aria-expanded="false"></button>
+  </div>
+</header>
+<aside id="settings" class="surface" tabindex="-1" aria-label="偏好设置" hidden>
+  <div class="line"><strong>偏好设置</strong><button id="reset">恢复默认</button></div>
+  <label class="line" for="scale"><span>小猫大小</span><output id="scaleOut"></output></label>
+  <input id="scale" type="range" min="65" max="160" step="5" value="100">
+  <label class="line" for="rate"><span>跟随速度</span><output id="rateOut"></output></label>
+  <input id="rate" type="range" min="50" max="160" step="5" value="100">
+  <button class="line" role="switch" id="prints" aria-checked="true">互动区爪印<i></i></button>
+  <button class="line" role="switch" id="reduce" aria-checked="false">减少动态效果<i></i></button>
+  <button class="line" role="switch" id="dot" aria-checked="false" hidden>桌面金点指针<i></i></button>
+  <input id="typing" type="text" placeholder="在这里试试文本指针" maxlength="80" spellcheck="false" autocomplete="off" aria-label="试用文本指针，关闭设置后清空">
+  <p id="nativeHelp" hidden>金点会随文字、链接、拖动和缩放变形。关窗后仍会跟随，点菜单栏的猫爪暂停或退出即可还原。</p>
+</aside>
+
+<main id="play">
+  <canvas id="field" role="img" aria-label="移动鼠标让猫跟随，左右键击掌，按住拖动，拖动毛线球让猫扑球。"></canvas>
+  <button id="toy" aria-label="毛线球，按住拖动或点一下"></button>
+  <section class="dockArea">
+    <div id="dock" role="group" aria-label="和猫互动"></div>
+  </section>
+</main>
+<main id="sheet" hidden>
+  <section id="viewer">
+    <canvas id="preview" aria-label="动作预览"></canvas>
+    <div class="nameRow"><h1 id="clipName"></h1><span id="duration"></span></div>
+    <div id="direction" class="surface" role="group" aria-label="调整朝向"></div>
+    <div class="transport surface">
+      <button id="prev" title="上一帧" aria-label="上一帧" data-icon="prev"></button>
+      <button id="pause" title="暂停" aria-label="暂停" data-icon="pause"></button>
+      <button id="next" title="下一帧" aria-label="下一帧" data-icon="next"></button>
+      <input type="range" min="0" max="15" id="scrub" aria-label="当前帧">
+      <output id="counter"></output>
+      <button id="slower" aria-label="播放倍速" title="切换倍速">1×</button>
+    </div>
+  </section>
+  <section class="library surface">
+    <div class="line"><strong>全部动作</strong><button id="export" data-icon="download">导出精灵图</button></div>
+    <div id="actions"></div>
+  </section>
+  <div class="strip surface" role="group" aria-label="逐帧预览"></div>
+</main>
+<canvas id="guest" width="320" height="320" aria-hidden="true" hidden></canvas>
+<div id="notice" hidden role="status"></div>
+<script>(()=>{/*CODE*/})();</script>
+</body>
+</html>
