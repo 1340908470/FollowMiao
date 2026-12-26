@@ -1,5 +1,6 @@
 #pragma once
 #include "miao.h"
+#include "startup.h"
 #include <functional>
 namespace miao {
 constexpr UINT WebError=WM_APP+6;
@@ -11,6 +12,7 @@ public:
               std::function<void(const std::wstring&)> receive);
     void resize();
     void sync(const Settings &s, int preview);
+    void syncStartup(StartupState value);
     void close();
 };
 } // namespace miao

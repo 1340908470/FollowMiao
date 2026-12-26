@@ -60,6 +60,7 @@ function dismiss(){ $('#typing').value='';$('#settings').hidden=true;mark($('#ge
 $('#gear').onclick=()=>{
   if(!$('#settings').hidden)return dismiss();
   $('#settings').hidden=false;mark($('#gear'),true,'expanded');$('#settings').focus();
+  send('startupStatus',true);
 };
 document.addEventListener('pointerdown',ev=>{if(!ev.target.closest('#settings,#gear'))dismiss()});
 for(const id of ['scale','rate'])$('#'+id).oninput=e=>{prefs[id]=+e.target.value;settings();save()};
@@ -71,6 +72,30 @@ $('#desktop').hidden=!host;$('#nativeHelp').hidden=!host;
 $('#desktop').onclick=()=>send('enable',!enabled);
 $('#dot').hidden=!host;
 $('#dot').onclick=()=>send('dot',$('#dot').getAttribute('aria-checked')!=='true');
+// Only the native host knows if login is enabled. Never persist a second
+// copy in page preferences, or change the login item while resetting them.
+const startup=$('#startup'), startupHint=$('#startupHint');
+window.receiveStartup=state=>{
+  if(!host)return;
+  const hints={
+    on:'登录后在后台运行，不打开互动窗口。',
+    off:'开启后，登录时只在后台运行。',
+    moved:'启动项指向其他位置。关闭再开启可改用当前版本。',
+    approval:'等待系统允许。点开关可管理登录项。',
+    conflict:'已有同名启动项，跟屁喵不会覆盖它。',
+    unavailable:'暂时无法读取登录项，请稍后再试。'
+  };
+  if(!Object.hasOwn(hints,state))state='unavailable';
+  startup.hidden=startupHint.hidden=false;
+  startup.disabled=state==='conflict'||state==='unavailable';
+  mark(startup,state==='on'||state==='moved','checked');
+  startupHint.textContent=hints[state];
+};
+startup.onclick=()=>{
+  if(!host||startup.disabled)return;
+  startup.disabled=true;
+  send('startup',startup.getAttribute('aria-checked')!=='true');
+};
 window.receivePrefs=(obj,on,dot)=>{
   clean(obj);enabled=!!on;mark($('#dot'),dot,'checked');$('#dot').disabled=!enabled;refresh();
 };

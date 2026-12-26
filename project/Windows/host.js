@@ -13,12 +13,13 @@
     postMessage({type, data}) {
       if (type === 'prefs') {
         channel.postMessage([type, data.coat, data.scale, data.rate, +data.prints, +data.reduce].join(' '));
-      } else if (['enable', 'dot', 'ready'].includes(type)) {
+      } else if (['enable', 'dot', 'ready', 'startup', 'startupStatus'].includes(type)) {
         channel.postMessage(type + ' ' + Number(data));
       }
     }
   };
   channel.addEventListener('message', ({data}) => {
+    if (data.startup !== undefined) window.receiveStartup(data.startup);
     if (data.preview !== undefined) window.receivePreview(data.preview);
     if (data.prefs) {
       window.receivePrefs(data.prefs, data.enabled, data.dot);

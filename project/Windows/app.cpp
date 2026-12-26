@@ -14,14 +14,15 @@ constexpr wchar_t MainClass[]=L"FollowMiao.Main";
 constexpr wchar_t WindowTitle[]=L"跟屁喵";
 constexpr UINT Tray=WM_APP+1;
 constexpr UINT Quit=WM_APP+5;
-constexpr int Open=1, Toggle=2, Mark=3, Reduce=4, Exit=5, Coat=10, Size=20, Speed=30;
+constexpr int Open=1, Toggle=2, Mark=3, Reduce=4, Exit=5, Startup=6, Coat=10, Size=20, Speed=30;
 constexpr int sizes[]={65,85,100,125,160}, rates[]={50,75,100,125,160};
 constexpr const wchar_t *coats[]={L"芝麻",L"橘子",L"糯米",L"芋泥"};
 
 class App {
     HWND hwnd=nullptr;
     NOTIFYICONDATAW icon{};
-    bool tray=false, failed=false, missing=false;
+    bool tray=false, failed=false, missing=false, webStarted=false;
+    int trayAttempts=0;
     UINT explorerRestarted=RegisterWindowMessageW(L"TaskbarCreated");
     Desktop desktop;
     CursorGuard pointer;
@@ -90,9 +91,26 @@ class App {
         sync();
         SetTimer(hwnd,1,300,nullptr);
     }
+    void setStartup(bool enabled) {
+        const auto shortcut=StartupShortcut::currentUser(enabled);
+        const bool changed=shortcut.setEnabled(enabled);
+        const auto state=shortcut.state();
+        web.syncStartup(state);
+        if (!changed) {
+            const auto message=state==StartupState::Conflict ?
+                L"启动文件夹中已有同名项目，已保留原文件。请先检查此项目。" :
+                L"无法更改开机自启动。请检查程序路径长度和当前账户的启动文件夹权限。";
+            MessageBoxW(hwnd,message,WindowTitle,MB_ICONWARNING);
+        }
+    }
     void receive(const std::wstring &line) {
         if (line==L"quit") { PostMessageW(hwnd,Quit,0,0); return; }
-        if (line==L"ready 1") { sync(); return; }
+        if (line==L"ready 1" || line==L"startupStatus 1") {
+            if (line==L"ready 1") sync();
+            web.syncStartup(StartupShortcut::currentUser().state());
+            return;
+        }
+        if (line==L"startup 1" || line==L"startup 0") {setStartup(line==L"startup 1");return;}
         if (line==L"unavailable") {
             missing=true;
             InvalidateRect(hwnd,nullptr,TRUE);
@@ -117,6 +135,11 @@ class App {
         changed();
     }
     void show() {
+        if (!webStarted) {
+            webStarted=true;
+            if (directory.empty()) missing=true;
+            else web.open(hwnd,directory+L"\\WebView2",[this](const auto &s){receive(s);});
+        }
         ShowWindow(hwnd,IsIconic(hwnd)?SW_RESTORE:SW_SHOW);
         SetForegroundWindow(hwnd);
         sync();
@@ -131,6 +154,9 @@ class App {
         AppendMenuW(m,MF_SEPARATOR,0,nullptr);
         item(Toggle,L"桌面跟随",settings.enabled);
         item(Mark,L"桌面金点指针",settings.dot);
+        const auto startup=StartupShortcut::currentUser().state();
+        item(Startup,startup==StartupState::Moved ? L"开机自启动（其他位置）" : L"开机自启动",registered(startup));
+        web.syncStartup(startup);
         auto colors=CreatePopupMenu();
         for (int n=0;n<4;++n) AppendMenuW(colors,MF_STRING|(settings.coat==n?MF_CHECKED:0),Coat+n,coats[n]);
         AppendMenuW(m,MF_POPUP,reinterpret_cast<UINT_PTR>(colors),L"选择小猫");
@@ -156,6 +182,7 @@ class App {
         if (!cmd) return;
         if (cmd==Exit) { DestroyWindow(hwnd); return; }
         if (cmd==Open) { show(); return; }
+        if (cmd==Startup) {setStartup(!registered(startup));return;}
         if (cmd==Toggle) settings.enabled=!settings.enabled;
         if (cmd==Mark) settings.dot=!settings.dot;
         if (cmd==Reduce) settings.reduce=!settings.reduce;
@@ -180,6 +207,13 @@ class App {
             return 0;
         case WM_TIMER:
             if (wp==1) { KillTimer(hwnd,1); save(); }
+            if (wp==2) {
+                if (!tray) notify(true);
+                if (tray || ++trayAttempts>=15) {
+                    KillTimer(hwnd,2);
+                    if (!tray) show();
+                }
+            }
             return 0;
         case WM_GETMINMAXINFO: {
             auto m=reinterpret_cast<MINMAXINFO*>(lp);
@@ -193,7 +227,10 @@ class App {
             return 0;
         }
         case WM_SIZE: web.resize(); sync(); return 0;
-        case WM_ACTIVATE: case WM_SHOWWINDOW: PostMessageW(hwnd,WM_APP+4,0,0); break;
+        case WM_ACTIVATE:
+            if (LOWORD(wp)!=WA_INACTIVE && webStarted) web.syncStartup(StartupShortcut::currentUser().state());
+            [[fallthrough]];
+        case WM_SHOWWINDOW: PostMessageW(hwnd,WM_APP+4,0,0); break;
         case WM_APP+4: sync(); return 0;
         case WM_APP+7:
             MessageBoxW(hwnd,L"无法切换金点指针，已关闭此选项。若指针未还原，请在 Windows 鼠标属性中重新应用你的指针方案。",WindowTitle,MB_ICONWARNING);
@@ -275,9 +312,10 @@ public:
         notify(true);
         updateCursor();
         desktop.start(hwnd,settings);
-        if (!background || !tray) show();
-        if (directory.empty()) missing=true;
-        else web.open(hwnd,directory+L"\\WebView2",[this](const auto &s){receive(s);});
+        // Explorer may still be starting. Keep the login launch in the
+        // background and defer WebView2 until the user opens the window.
+        if (!background) show();
+        else if (!tray && !SetTimer(hwnd,2,1000,nullptr)) show();
         MSG msg{};
         while (GetMessageW(&msg,nullptr,0,0)>0) {
             TranslateMessage(&msg);
@@ -291,9 +329,12 @@ public:
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (int result=cursorHelper(); result>=0) return result;
+    const bool background=wcscmp(args,L"--tray")==0;
     HANDLE single=CreateMutexW(nullptr,FALSE,L"Local\\FollowMiao.SingleInstance");
     if (single && GetLastError()==ERROR_ALREADY_EXISTS) {
-        if (HWND existing=FindWindowW(MainClass,nullptr)) PostMessageW(existing,ShowMain,0,0);
+        if (!background) {
+            if (HWND existing=FindWindowW(MainClass,nullptr)) PostMessageW(existing,ShowMain,0,0);
+        }
         CloseHandle(single);
         return 0;
     }
@@ -302,7 +343,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR args,int) {
     ULONG_PTR token{};
     if (Gdiplus::GdiplusStartup(&token,&startup,nullptr)!=Gdiplus::Ok) return 1;
     int result=1;
-    try { result=App{}.run(instance,wcscmp(args,L"--tray")==0); }
+    try { result=App{}.run(instance,background); }
     catch (...) { MessageBoxW(nullptr,L"跟屁喵无法启动。",WindowTitle,MB_ICONERROR); }
     Gdiplus::GdiplusShutdown(token);
     CoUninitialize();

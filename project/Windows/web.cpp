@@ -142,6 +142,19 @@ void Playground::sync(const Settings &s, int preview) {
         state->view->PostWebMessageAsJson(state->lastPrefs.c_str());
     }
 }
+void Playground::syncStartup(StartupState value) {
+    if (!state || !state->ready || !state->view) return;
+    const wchar_t *name=L"unavailable";
+    switch(value) {
+    case StartupState::On: name=L"on"; break;
+    case StartupState::Off: name=L"off"; break;
+    case StartupState::Moved: name=L"moved"; break;
+    case StartupState::Conflict: name=L"conflict"; break;
+    case StartupState::Unavailable: break;
+    }
+    auto json=std::wstring(L"{\"startup\":\"")+name+L"\"}";
+    state->view->PostWebMessageAsJson(json.c_str());
+}
 void Playground::close() {
     if (!state) return;
     state->hwnd=nullptr;

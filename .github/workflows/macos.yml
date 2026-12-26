@@ -44,6 +44,10 @@ jobs:
           bash build.sh
           codesign --verify --deep --strict "release/跟屁喵.app"
           file "release/跟屁喵.app/Contents/MacOS/FollowCat"
+      - name: Verify login item decisions and launch events without changing system settings
+        run: |
+          swiftc Source/LoginItem.swift Test/LoginItem/main.swift -o "$RUNNER_TEMP/LoginItemTest"
+          "$RUNNER_TEMP/LoginItemTest"
       - name: Package and verify the extracted app
         run: |
           version=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Source/Info.plist)

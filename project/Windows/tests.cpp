@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <stdexcept>
 #include <vector>
@@ -128,6 +129,37 @@ static void testPanel(Engine &engine) {
     DestroyWindow(base);
     puts("Click-through at visible contact pixel, exclusion and no activation OK");
 }
+static void testStartup() {
+    namespace fs=std::filesystem;
+    require(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)),"COM unavailable");
+    // Use a real .lnk under a disposable test directory. No changes to
+    // the user's actual Startup folder, even if the test exits early.
+    wchar_t self[32768]{};
+    require(GetModuleFileNameW(nullptr,self,DWORD(std::size(self)))>0,"Test executable missing");
+    const auto dir=fs::path(self).parent_path()/(L"登录测试 "+std::to_wstring(GetCurrentProcessId()));
+    require(fs::create_directory(dir),"Cannot create test directory");
+    const auto link=dir/L"跟屁喵.lnk";
+    const auto exe=dir/L"FollowMiao test.exe";
+    fs::copy_file(self,exe);
+    const StartupShortcut item{link.wstring(),exe.wstring()};
+    require(item.state()==StartupState::Off && !fs::exists(link),"Unexpected default login item");
+    require(item.setEnabled(false) && !fs::exists(link),"Disabling created an item");
+    require(item.setEnabled(true) && item.state()==StartupState::On,"Startup shortcut creation failed");
+    const auto stamp=fs::last_write_time(link);
+    require(item.setEnabled(true) && fs::last_write_time(link)==stamp,"Re-enabled shortcut was rewritten");
+    auto moved=item;
+    moved.target=(dir/L"new location/FollowMiao.exe").wstring();
+    require(moved.state()==StartupState::Moved && !moved.setEnabled(true),"Moved location was not detected");
+    fs::remove(exe);
+    require(moved.setEnabled(false) && !fs::exists(link),"Could not remove broken shortcut");
+    {std::ofstream foreign(link);foreign<<"keep";}
+    require(item.state()==StartupState::Conflict && !item.setEnabled(true) && !item.setEnabled(false)
+            && fs::file_size(link)==4,"Unrelated startup file affected");
+    fs::remove(link);
+    fs::remove(dir);
+    CoUninitialize();
+    puts("Startup opt-in, --tray, Unicode paths, move, removal and collision protection OK (isolated directory)");
+}
 static void testWeb() {
     require(SUCCEEDED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)),"COM unavailable");
     auto hwnd=CreateWindowExW(0,L"STATIC",L"FollowMiao test",WS_OVERLAPPEDWINDOW,
@@ -150,7 +182,7 @@ static void testWeb() {
         }
         MsgWaitForMultipleObjectsEx(0,nullptr,15,QS_ALLINPUT,MWMO_INPUTAVAILABLE);
     }
-    if(ready) page.sync(Settings{},2);
+    if(ready) {page.sync(Settings{},2);page.syncStartup(StartupState::Off);}
     page.close();
     DestroyWindow(hwnd);
     CoUninitialize();
@@ -253,6 +285,7 @@ int main(int argc, char **argv) {
         if (option=="--cursor" || option=="--drop-cursor-owner") {
             testCursor(option=="--drop-cursor-owner");
         } else {
+            testStartup();
             testCursorArt();
             Engine engine;
             comparePixels(engine);

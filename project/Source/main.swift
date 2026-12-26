@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import WebKit
 import UniformTypeIdentifiers
 
@@ -13,12 +14,14 @@ private func resource(_ name:String, _ ext:String) -> String {
     }
     return data
 }
-final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     private let store=UserDefaults.standard
     private var web: WKWebView!
     private var window: NSWindow!
     private var bar: NSStatusItem!
     private var toggleItem: NSMenuItem!
+    private let login=LoginItem()
+    private var loginItem:NSMenuItem!
     private var coatItems=[NSMenuItem]()
     private var options=Choices()
     private let dot=Dot()
@@ -35,6 +38,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
     private let names=["芝麻","橘子","糯米","芋泥"]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let background=LoginItem.isLoginLaunch(NSAppleEventManager.shared().currentAppleEvent)
         if let raw=store.data(forKey:"choices"),let saved=try? JSONDecoder().decode(Choices.self,from:raw),saved.valid {options=saved}
         enabled=store.object(forKey:"enabled") as? Bool ?? true
         dotWanted=store.object(forKey:"dotWanted") as? Bool ?? true
@@ -42,14 +46,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
             resource("cat","js")+"\n"+resource("motion","js")
         }
         setupMenus()
-        let config=WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
-        config.userContentController.add(self,name:"pet")
         let available=NSScreen.main?.visibleFrame.size ?? CGSize(width:1100,height:760)
         let frame=CGRect(x:0,y:0,width:min(1100,available.width-32),height:min(728,available.height-68))
-        web=WKWebView(frame:frame,configuration:config)
-        web.navigationDelegate=self
-        web.allowsBackForwardNavigationGestures=false
         window=NSWindow(contentRect:frame,styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
         window.title="跟屁喵"
         window.contentMinSize=NSSize(width:790,height:560)
@@ -57,11 +55,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
         window.titleVisibility = .hidden
         window.backgroundColor=NSColor(srgbRed:0.922,green:0.922,blue:0.922,alpha:1)
         window.isReleasedWhenClosed=false
-        window.contentView=web
         window.delegate=self
         window.center()
-        web.loadHTMLString(resource("index","html"),baseURL:nil)
-        openWindow()
+        if !background {openWindow()}
         sync()
     }
     @discardableResult private func item(_ menu:NSMenu,_ title:String,_ fn:Selector,_ key:String="") -> NSMenuItem {
@@ -74,9 +70,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
         bar.button?.image=NSImage(systemSymbolName:"pawprint.fill",accessibilityDescription:"跟屁喵")
         bar.button?.toolTip="跟屁喵"
         let menu=NSMenu()
+        menu.delegate=self
         item(menu,"打开跟屁喵",#selector(openWindow))
         toggleItem=item(menu,"桌面跟随",#selector(toggle))
         dotItem=item(menu,"金点指针",#selector(toggleDot))
+        loginItem=item(menu,"开机自启动",#selector(toggleLogin))
         menu.addItem(.separator())
         traceItem=item(menu,"排查卡顿（20 秒）",#selector(startTrace))
         reportItem=item(menu,"查看上次卡顿报告",#selector(reportTrace))
@@ -138,7 +136,51 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
             NSPasteboard.general.setString(traceReport,forType:.string)
         }
     }
+    func menuWillOpen(_ menu:NSMenu){refreshLogin()}
+    func applicationDidBecomeActive(_ notification:Notification){refreshLogin()}
+    private func refreshLogin(){
+        guard let loginItem=loginItem else {return}
+        let state=login.state
+        loginItem.state=state == .on ? .on : (state == .approval ? .mixed : .off)
+        loginItem.title=state == .approval ? "开机自启动（待允许）…" : "开机自启动"
+        if ready {web.evaluateJavaScript("window.receiveStartup('\(state.rawValue)')")}
+    }
+    @objc private func toggleLogin(){setLogin(login.state != .on)}
+    private func setLogin(_ enabled:Bool){
+        defer {refreshLogin()}
+        do {
+            try login.setEnabled(enabled)
+            if enabled && login.state == .approval {
+                let alert=NSAlert()
+                alert.messageText="开机自启动还需要系统允许"
+                alert.informativeText="请在系统设置的「登录项」中允许跟屁喵。也可以移除此登录项。"
+                alert.addButton(withTitle:"打开系统设置")
+                alert.addButton(withTitle:"移除登录项")
+                alert.addButton(withTitle:"取消")
+                switch alert.runModal() {
+                case .alertFirstButtonReturn:SMAppService.openSystemSettingsLoginItems()
+                case .alertSecondButtonReturn:try login.setEnabled(false)
+                default:break
+                }
+            } else if login.state != (enabled ? .on : .off) {
+                showMessage("未能更新开机自启动。请在「系统设置」的「登录项」中检查跟屁喵。")
+            }
+        } catch {
+            showMessage("无法更改开机自启动。请将跟屁喵放在「应用程序」中，再检查系统的登录项设置。\n"+error.localizedDescription)
+        }
+    }
     @objc private func openWindow(){
+        // A login launch needs only the menu bar and the desktop companion.
+        if web == nil {
+            let config=WKWebViewConfiguration()
+            config.websiteDataStore = .nonPersistent()
+            config.userContentController.add(self,name:"pet")
+            web=WKWebView(frame:window.contentLayoutRect,configuration:config)
+            web.navigationDelegate=self
+            web.allowsBackForwardNavigationGestures=false
+            window.contentView=web
+            web.loadHTMLString(resource("index","html"),baseURL:nil)
+        }
         NSApp.setActivationPolicy(.regular)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
@@ -213,7 +255,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
     func userContentController(_ userContentController:WKUserContentController,didReceive msg:WKScriptMessage){
         guard msg.frameInfo.isMainFrame,msg.webView===web,let body=msg.body as? [String:Any],let type=body["type"] as? String else {return}
         switch type {
-        case "ready":ready=true;previewMode = -1;sync();updatePreview()
+        case "ready":ready=true;previewMode = -1;sync();refreshLogin();updatePreview()
+        case "startupStatus":refreshLogin()
+        case "startup":if let flag=body["data"] as? Bool {setLogin(flag)}
         case "prefs":
             guard let raw=body["data"] as? [String:Any],let data=try? JSONSerialization.data(withJSONObject:raw),
                   let v=try? JSONDecoder().decode(Choices.self,from:data),v.valid else {return}
@@ -241,5 +285,5 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
 let app=NSApplication.shared
 let delegate=App()
 app.delegate=delegate
-app.setActivationPolicy(.regular)
+app.setActivationPolicy(.accessory)
 app.run()
