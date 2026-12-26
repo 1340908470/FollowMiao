@@ -3,12 +3,12 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
-import plistlib
 import shutil
 import subprocess
 import tarfile
 import urllib.request
 import zipfile
+from cursors import animation
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parent
@@ -77,9 +77,11 @@ def cmake_tool():
 
 def prepare(folder):
     src = PROJECT / "Source"
-    meta = plistlib.loads((src / "Info.plist").read_bytes())
-    version = meta["CFBundleShortVersionString"]
-    build = meta["CFBundleVersion"]
+    version, build = (HERE / "VERSION").read_text(encoding="ascii").strip().rsplit(".", 1)
+    if len(version.split(".")) != 3 or not all(part.isdecimal() for part in [*version.split("."), build]):
+        raise ValueError("Expected major.minor.patch.build in Windows/VERSION")
+    for name in ("working", "busy"):
+        write_if_changed(folder / (name + ".ani"), animation(name == "working"))
     scripts = [src / "cat.js", src / "motion.js", HERE / "canvas.js"]
     desktop = "\n".join(p.read_text(encoding="utf-8") for p in scripts)
     page = (src / "page.html").read_text(encoding="utf-8")

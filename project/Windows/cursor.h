@@ -1,5 +1,6 @@
 #pragma once
 #include <windows.h>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,16 @@ public:
     bool enable(bool on);
     bool alive() const;
 };
-using CursorImage=std::vector<DWORD>;
-std::vector<CursorImage> cursorSnapshot();
+struct CursorImage {
+    std::vector<DWORD> bitmap;
+    std::vector<std::vector<DWORD>> frames;
+    bool operator==(const CursorImage &other) const {
+        return bitmap==other.bitmap && frames==other.frames;
+    }
+    bool operator!=(const CursorImage &other) const { return !(*this==other); }
+    bool empty() const { return bitmap.empty(); }
+};
+using CursorSet=std::map<DWORD,CursorImage>;
+CursorSet cursorSnapshot();
+CursorSet cursorPreview(int size);
 }

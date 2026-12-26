@@ -2,7 +2,7 @@
 (() => {
   const channel = window.chrome.webview;
   document.querySelector('#nativeHelp').textContent =
-    '金点会临时替换 Windows 常用指针，暂停跟随或退出即可还原。关闭窗口后小猫仍会跟随，右键托盘猫咪可暂停或退出。';
+    '金点会临时替换 Windows 常用指针。右上角转圈表示后台工作，围着金点转圈表示忙碌。关窗后仍会跟随，右键托盘猫咪暂停或退出即可还原。';
   const quit = document.createElement('button');
   quit.type = 'button';
   quit.textContent = '退出跟屁喵';

@@ -4,14 +4,16 @@
 
 ![跟屁喵的七个动作，从左到右是坐好、飞奔、拍击、抱抱、扑球、伸懒腰和打盹](docs/poses.png)
 
-**1.1.0（构建 22）** · [下载 Windows x64](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-windows-x64.zip) · [下载 macOS（Apple 芯片）](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-macos-arm64.zip) · [下载离线网页](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-web.zip) · [开发与测试](#开发与测试) · [GPLv3](LICENSE)
+[下载 Windows x64 1.1.1](https://github.com/1340908470/FollowMiao/releases/download/v1.1.1/FollowMiao-1.1.1-windows-x64.zip) · [下载 macOS 1.1.0（Apple 芯片）](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-macos-arm64.zip) · [下载离线网页 1.1.0](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-web.zip) · [开发与测试](#开发与测试) · [GPLv3](LICENSE)
 
 ## Windows 桌面版
 
-下载 [Windows x64 便携包](https://github.com/1340908470/FollowMiao/releases/download/v1.1.0/FollowMiao-1.1.0-windows-x64.zip)，完整解压后双击 `FollowMiao.exe`。面向 Windows 10/11 x64，已在 Windows 11 实测。程序未签名，可在 [发布页](https://github.com/1340908470/FollowMiao/releases/tag/v1.1.0) 核对 SHA-256。运行不需要管理员权限、Python 或 Node.js。
+下载 [Windows x64 便携包 1.1.1（构建 23）](https://github.com/1340908470/FollowMiao/releases/download/v1.1.1/FollowMiao-1.1.1-windows-x64.zip)，完整解压后双击 `FollowMiao.exe`。升级前请先右键托盘猫咪，选择「退出跟屁喵」。新版会沿用本机偏好。
+
+面向 Windows 10/11 x64，已在 Windows 11 实测。程序未签名，可在 [发布页](https://github.com/1340908470/FollowMiao/releases/tag/v1.1.1) 核对 SHA-256。运行不需要管理员权限、Python 或 Node.js。
 
 - **暂停与退出**　关掉互动窗口后，桌面小猫会继续跟随。单击任务栏通知区域的猫咪图标可重新打开窗口，右键可以暂停、换猫、调速或退出。也可以在偏好设置底部点「退出跟屁喵」。
-- **桌面金点指针**　默认保留原生指针。在偏好设置或托盘菜单中开启后，当前桌面的箭头、文字、链接、缩放等 10 种标准指针会临时变成金点。应用自定义指针可能保持不变。关闭选项、暂停跟随或退出会还原。
+- **桌面金点指针**　默认保留原生指针。在偏好设置或托盘菜单中开启后，当前桌面的箭头、文字、链接、缩放等 18 种系统指针会临时变成金点。金点右上角转圈表示「后台工作」，围着金点转圈表示「忙碌」。系统自动滚动、应用自绘和无法可靠备份的自定义指针保留原样。关闭选项、暂停跟随或退出会还原。
 - **互动窗口**　使用 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。缺少运行时时也可用托盘控制桌面猫。程序不注册开机启动，设置和 WebView2 缓存保存在 `%LOCALAPPDATA%\FollowMiao`。
 
 金点开启时，另一个跟屁喵进程负责在主程序意外退出时还原指针。请勿同时强行结束两个进程。若仍需恢复，请在 Windows「鼠标属性 → 指针」里重新应用你的指针方案。

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <set>
 #include <stdexcept>
 #include <vector>
 
@@ -156,26 +157,69 @@ static void testWeb() {
     require(ready,failed?"WebView2 navigation failed":"No ready message from embedded playground");
     puts("Bundled WebView2 playground and JS bridge ready");
 }
+static void testCursorArt() {
+    // Each of LoadImage and DrawIconEx can round the premultiplied channels
+    // down by one when resampling. Native sizes must match exactly.
+    for(int size:{32,40,48,56,64,72,80,88,96,128}) {
+        const bool resampled=size!=32 && size!=40 && size!=48 && size!=64 && size!=96;
+        auto gold=[=](DWORD color){
+            const DWORD target=0xffffc116u;
+            for(int shift:{0,8,16,24}) {
+                int diff=int((target>>shift)&255)-int((color>>shift)&255);
+                if(diff<0 || diff>(resampled?2:0)) return false;
+            }
+            return true;
+        };
+        const auto preview=cursorPreview(size);
+        require(preview.size()==18,"Missing cursor design");
+        for (const auto &[role,image]:preview) {
+            const auto &bitmap=image.bitmap;
+            require(bitmap.size()>4 && bitmap[2]==DWORD(size) && bitmap[3]==DWORD(size),"Bad cursor size");
+            require(bitmap[0]==DWORD(size/2) && bitmap[1]==DWORD(size/2),"Invalid cursor hotspot");
+            size_t hot=4+size_t(bitmap[1])*bitmap[2]+bitmap[0];
+            require(hot<bitmap.size() && (bitmap[4]>>24)==0 && (bitmap[hot]>>24)>220,
+                    "Invalid cursor transparency");
+            if(role==32512 || role==32514 || role==32650) {
+                require(gold(bitmap[hot]),"Normal/working/busy hotspot must be gold");
+            }
+            if(role==32514 || role==32650) {
+                std::set<std::vector<DWORD>> distinct(image.frames.begin(),image.frames.end());
+                require(distinct.size()==24,"Missing native animation frames");
+                for(const auto &frame:image.frames) {
+                    require(gold(frame[16*32+16]) && frame[16*32+16]==image.frames.front()[16*32+16],
+                            "Animated hotspot moved");
+                }
+            } else require(image.frames.empty(),"Static cursor moved");
+        }
+        require(preview.at(32514)!=preview.at(32650),"Wait and background indicators are identical");
+        printf("Checked 18 designs at %d px, both animated roles have 24 frames and fixed hotspots\n",size);
+    }
+}
 static void testCursor(bool drop) {
     auto before=cursorSnapshot();
-    require(before.size()==10,"Missing cursor roles");
-    for (const auto &cursor:before) require(!cursor.empty(),"Cannot snapshot system cursor");
+    auto expected=cursorPreview(std::clamp(GetSystemMetrics(SM_CXCURSOR),24,256));
+    require(!before.at(32512).empty() && !before.at(32514).empty() && !before.at(32650).empty(),
+            "Missing system arrow or wait cursors");
     CursorGuard guard;
     require(guard.enable(true) && guard.alive(),"Could not start cursor guard");
     auto during=cursorSnapshot();
-    for (size_t i=0;i<before.size();++i) {
-        require(before[i]!=during[i] && during[i].size()>2,"Missing replacement");
-        require(during[i][0]==during[i][1] && during[i][0]>=12,"Invalid cursor hotspot");
-        const auto &bitmap=during[i];
-        size_t hot=4+size_t(bitmap[1])*bitmap[2]+bitmap[0];
-        require(hot<bitmap.size() && (bitmap[4]>>24)==0 && (bitmap[hot]>>24)>220,
-                "Invalid cursor transparency");
-        if(i==0) require((bitmap[hot]&0xffffff)==0xffc116,"Arrow did not become a gold dot");
+    int matched=0,changed=0,missed=0;
+    for (const auto &[id,image]:during) {
+        if (before.at(id).empty()) continue;
+        if (image!=expected.at(id)) {
+            fprintf(stderr,"Stock role %lu did not match the expected cursor\n",id);
+            ++missed;
+        } else ++matched;
+        if (image!=before.at(id)) ++changed;
+        if (id==32514 || id==32650)
+            printf("Cursor %lu: %zu sampled frames before, %zu with FollowMiao\n",
+                   id,before.at(id).frames.size(),image.frames.size());
     }
     if (drop) ExitProcess(0); // Deliberately bypass destructors in this test child.
     require(guard.enable(false) && !guard.alive(),"Cursor restoration failed");
     require(before==cursorSnapshot(),"Changed pixels after stopping");
-    puts("10 cursor replacements, centered hotspots and exact recovery OK");
+    printf("%d matched, %d changed, exact recovery including animation frames OK\n",matched,changed);
+    require(!missed,"Some cursor roles were not replaced");
     wchar_t path[32768]{};
     require(GetModuleFileNameW(nullptr,path,DWORD(std::size(path)))>0,"Test path missing");
     auto command=L"\""+std::wstring(path)+L"\" --drop-cursor-owner";
@@ -191,15 +235,11 @@ static void testCursor(bool drop) {
     CloseHandle(child.hProcess);
     for(int n=0;n<100 && before!=cursorSnapshot();++n) Sleep(30);
     require(!status && before==cursorSnapshot(),"No recovery after abrupt owner exit");
-    puts("10 cursor images and hotspots restored after abrupt owner exit");
+    puts("Cursor images, animations and hotspots restored after abrupt owner exit");
 }
 int main(int argc, char **argv) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (int result=cursorHelper(); result>=0) return result;
-    if (argc==2 && (std::string(argv[1])=="--cursor" || std::string(argv[1])=="--drop-cursor-owner")) {
-        try { testCursor(std::string(argv[1])=="--drop-cursor-owner"); return 0; }
-        catch (const std::exception &e) { fprintf(stderr,"%s\n",e.what()); return 1; }
-    }
     if (argc==2 && std::string(argv[1])=="--web") {
         try { testWeb(); return 0; }
         catch (const std::exception &e) { fprintf(stderr,"%s\n",e.what()); return 1; }
@@ -209,10 +249,16 @@ int main(int argc, char **argv) {
     if (Gdiplus::GdiplusStartup(&token,&startup,nullptr)!=Gdiplus::Ok) return 1;
     int rc=0;
     try {
-        Engine engine;
-        comparePixels(engine);
-        testEngine(engine);
-        if (argc==2 && std::string(argv[1])=="--panel") testPanel(engine);
+        const std::string option=argc==2?argv[1]:"";
+        if (option=="--cursor" || option=="--drop-cursor-owner") {
+            testCursor(option=="--drop-cursor-owner");
+        } else {
+            testCursorArt();
+            Engine engine;
+            comparePixels(engine);
+            testEngine(engine);
+            if (option=="--panel") testPanel(engine);
+        }
     } catch (const std::exception &e) {
         fprintf(stderr,"Test failed: %s\n",e.what());
         rc=1;

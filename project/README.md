@@ -15,11 +15,11 @@ Set-Location release/win-build
 .\native\Release\MiaoTests.exe --panel
 ```
 
-构建脚本从 `Source/Info.plist` 读取版本号，校验并缓存依赖，用静态运行库编译 x64 程序。成品位于 `release/FollowMiao-1.1.0-windows-x64.zip`。直接运行 EXE 打开互动区，附加 `--tray` 只启动托盘和桌面猫。
+构建脚本从 `Windows/VERSION` 读取 Windows 版本号，校验并缓存依赖，用静态运行库编译 x64 程序。`Windows/cursors.py` 在构建时生成两套 24 帧动画指针，嵌入程序资源。成品位于 `release/FollowMiao-1.1.1-windows-x64.zip`。直接运行 EXE 打开互动区，附加 `--tray` 只启动托盘和桌面猫。
 
-`--test` 在离屏画布上对照原生和 JavaScript 轮廓，检查落爪、负坐标和不同缩放比例的模拟跨屏拖动。`--web` 需要 WebView2，在当前目录创建测试缓存，等待内置互动页完成首次通信。`--panel` 会短暂显示浮窗，检查鼠标穿透和焦点，不注入点击。
+`--test` 在离屏画布上对照原生和 JavaScript 轮廓，检查落爪、负坐标和不同缩放比例的模拟跨屏拖动。还会在 10 个尺寸下检查 18 种指针、动画帧和点击热点。`--web` 需要 WebView2，在当前目录创建测试缓存，等待内置互动页完成首次通信。`--panel` 会短暂显示浮窗，检查鼠标穿透和焦点，不注入点击。
 
-可选的 `.\native\Release\MiaoTests.exe --cursor` 会短暂替换本次桌面会话的 10 种标准指针。先退出正在运行的跟屁喵。测试会核对指针图像和热点，并在测试子进程意外结束后再次核对还原结果。
+可选的 `.\native\Release\MiaoTests.exe --cursor` 会短暂替换本次桌面会话的 18 种系统指针。建议先退出正在运行的跟屁喵，以便从原始指针方案开始测试。测试会核对图像、动画帧和热点，并在测试子进程意外结束后再次检查还原结果。
 
 桌面线程用 QuickJS-NG 执行共享动作代码，用 GDI+ 绘制小猫。WebView2 只承载内置互动页。桌面金点默认关闭，启用后由独立进程在内存中保管原指针，不写入 Windows 指针方案。
 

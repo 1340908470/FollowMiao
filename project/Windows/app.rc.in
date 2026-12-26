@@ -1,7 +1,10 @@
 #pragma code_page(65001)
 // Embedded resources @DESKTOP_DIGEST@ @PAGE_DIGEST@ @ICON_DIGEST@
+// Native cursor animations @WORKING_DIGEST@ @BUSY_DIGEST@
 #include <windows.h>
 1 ICON "@CMAKE_CURRENT_SOURCE_DIR@/Cat.ico"
+201 CURSOR "@GENERATED@/working.ani"
+202 CURSOR "@GENERATED@/busy.ani"
 101 RCDATA "@GENERATED@/desktop.js"
 102 RCDATA "@GENERATED@/play.html"
 1 VERSIONINFO

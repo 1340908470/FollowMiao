@@ -8,17 +8,60 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <utility>
 
 namespace miao {
 namespace {
-constexpr DWORD roles[]={OCR_NORMAL,OCR_HAND,OCR_IBEAM,OCR_CROSS,
-                         OCR_SIZEWE,OCR_SIZENS,OCR_SIZENWSE,OCR_SIZENESW,OCR_SIZEALL,OCR_NO};
+// WinUser.h only defines OCR constants for a subset of the stock cursors.
+// The additional identifiers are listed in Microsoft's "About Cursors".
+constexpr DWORD Help=32651, PenTip=32631, Pin=32671, Person=32672, Disc=32663;
+// Windows exposes 32652..32662 for loading auto-scroll graphics, but
+// rejects SetSystemCursor for those IDs. Leave their directions untouched.
+struct Role { DWORD id; const wchar_t *schemeKey=nullptr; };
+constexpr Role roles[]={
+    {OCR_NORMAL,L"Arrow"},{OCR_HAND,L"Hand"},{OCR_IBEAM,L"IBeam"},{OCR_CROSS,L"Crosshair"},
+    {OCR_SIZEWE,L"SizeWE"},{OCR_SIZENS,L"SizeNS"},{OCR_SIZENWSE,L"SizeNWSE"},{OCR_SIZENESW,L"SizeNESW"},
+    {OCR_SIZEALL,L"SizeAll"},{OCR_NO,L"No"},{OCR_APPSTARTING,L"AppStarting"},{OCR_WAIT,L"Wait"},
+    {OCR_UP,L"UpArrow"},{Help,L"Help"},{PenTip,L"NWPen"},{Pin,L"Pin"},{Person,L"Person"},
+    {Disc}
+};
 HCURSOR current(DWORD role) { return LoadCursorW(nullptr,MAKEINTRESOURCEW(role)); }
+
+// GetIconInfo returns just the first image of an animated cursor. Compare the
+// displayed frames too, including when checking for a user-selected new theme.
+bool captureFrames(HCURSOR cursor, CursorImage &result) {
+    constexpr int size=32, count=24;
+    BITMAPINFO bi{};
+    bi.bmiHeader={sizeof(BITMAPINFOHEADER),size,-size,1,32,BI_RGB};
+    auto dc=CreateCompatibleDC(nullptr);
+    if (!dc) return false;
+    void *raw=nullptr;
+    auto dib=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,&raw,nullptr,0);
+    if (!dib) {DeleteDC(dc);return false;}
+    auto previous=SelectObject(dc,dib);
+    auto pixels=static_cast<DWORD*>(raw);
+    bool animated=false;
+    for (int step=0;step<count;++step) {
+        std::fill_n(pixels,size*size,0u);
+        if (!DrawIconEx(dc,0,0,cursor,size,size,step,nullptr,DI_NORMAL)) break;
+        GdiFlush();
+        if (step && !std::equal(pixels,pixels+size*size,result.frames.front().begin())) animated=true;
+        result.frames.emplace_back(pixels,pixels+size*size);
+    }
+    SelectObject(dc,previous);
+    DeleteObject(dib);
+    DeleteDC(dc);
+    if (result.frames.empty()) return false;
+    if (!animated) result.frames.clear();
+    return true;
+}
 
 CursorImage pixels(HCURSOR cursor) {
     ICONINFO info{};
     if (!cursor || !GetIconInfo(cursor,&info)) return {};
-    CursorImage result{info.xHotspot,info.yHotspot};
+    CursorImage image;
+    auto &result=image.bitmap;
+    result={info.xHotspot,info.yHotspot};
     HDC dc=CreateCompatibleDC(nullptr);
     for (auto bitmap:{info.hbmColor,info.hbmMask}) {
         if (!bitmap) {result.push_back(0); continue;}
@@ -44,12 +87,17 @@ CursorImage pixels(HCURSOR cursor) {
     if (dc) DeleteDC(dc);
     if (info.hbmMask) DeleteObject(info.hbmMask);
     if (info.hbmColor) DeleteObject(info.hbmColor);
-    return result;
+    if (!image.empty() && !captureFrames(cursor,image)) return {};
+    return image;
 }
 
-HCURSOR drawCursor(DWORD role) {
+HCURSOR drawCursor(DWORD role, int size) {
     using namespace Gdiplus;
-    const int size=std::clamp(GetSystemMetrics(SM_CXCURSOR),24,256);
+    if (role==OCR_APPSTARTING || role==OCR_WAIT) {
+        const int id=role==OCR_APPSTARTING ? 201 : 202;
+        return static_cast<HCURSOR>(LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(id),
+                                               IMAGE_CURSOR,size,size,LR_DEFAULTCOLOR));
+    }
     const int center=size/2;
     Bitmap image(size,size,PixelFormat32bppPARGB);
     {
@@ -72,6 +120,36 @@ HCURSOR drawCursor(DWORD role) {
         if (role==OCR_NORMAL) spot(3.8f);
         else if (role==OCR_HAND) { spot(5); disc(ink,2.15f); disc(gold,.95f); }
         else if (role==OCR_NO) { spot(5.55f); line(ink,1.8f,-4,-4,4,4); }
+        else if (role==Help || role==Pin || role==Person || role==PenTip || role==Disc) {
+            // Short, role-specific marks next to the same fixed hotspot.
+            for (ARGB c:{paper,ink}) {
+                Pen pen(c,c==paper?3.8f:1.85f);
+                pen.SetLineCap(LineCapRound,LineCapRound,DashCapRound);
+                pen.SetLineJoin(LineJoinRound);
+                if (role==Help) {
+                    g.DrawBezier(&pen,5.f,-10.f,6.f,-15.f,14.f,-13.f,11.f,-9.f);
+                    g.DrawLine(&pen,11.f,-9.f,8.f,-6.5f);
+                    g.DrawLine(&pen,8.f,-6.5f,8.f,-5.7f);
+                    g.DrawLine(&pen,8.f,-2.5f,8.f,-2.3f);
+                } else if (role==Person) {
+                    g.DrawEllipse(&pen,6.f,-12.5f,5.f,5.f);
+                    g.DrawArc(&pen,4.f,-5.f,9.f,8.f,180.f,180.f);
+                } else if (role==Pin) {
+                    g.DrawArc(&pen,-5.f,-13.f,10.f,10.f,143.f,254.f);
+                    g.DrawLine(&pen,-4.f,-5.f,0.f,0.f);
+                    g.DrawLine(&pen,4.f,-5.f,0.f,0.f);
+                    g.DrawEllipse(&pen,-1.f,-9.f,2.f,2.f);
+                } else if (role==PenTip) {
+                    PointF shape[]={{1,-1},{3,-6},{10,-13},{13,-10},{6,-3},{1,-1}};
+                    g.DrawLines(&pen,shape,int(std::size(shape)));
+                    g.DrawLine(&pen,8.f,-11.f,11.f,-8.f);
+                } else {
+                    g.DrawEllipse(&pen,3.f,-13.f,10.f,10.f);
+                    g.DrawEllipse(&pen,7.f,-9.f,2.f,2.f);
+                }
+            }
+            spot(role==Pin||role==PenTip?2.1f:3.25f);
+        }
         else {
             if (role==OCR_SIZENS) g.RotateTransform(90);
             if (role==OCR_SIZENWSE) g.RotateTransform(45);
@@ -87,6 +165,10 @@ HCURSOR drawCursor(DWORD role) {
                     }
                 } else if (role==OCR_CROSS) {
                     stroke(-10,0,10,0); stroke(0,-10,0,10);
+                } else if (role==OCR_UP) {
+                    stroke(0,-3,0,-11);
+                    stroke(-3.2f,-7.5f,0,-11);
+                    stroke(3.2f,-7.5f,0,-11);
                 } else {
                     int count=role==OCR_SIZEALL?4:2;
                     for (int i=0;i<count;++i) {
@@ -110,29 +192,65 @@ HCURSOR drawCursor(DWORD role) {
     return cur;
 }
 
+// CopyCursor and even CopyImage of a *system* animation can return a still
+// frame. Load the matching ANI at the active size before touching the role.
+// Never reload the entire user scheme or overwrite another app's changes.
+HCURSOR backup(const Role &role, HCURSOR handle, const CursorImage &before) {
+    if (!before.frames.empty() && role.schemeKey) {
+        std::wstring file(32768,L'\0');
+        DWORD bytes=DWORD(file.size()*sizeof(wchar_t));
+        auto status=RegGetValueW(HKEY_CURRENT_USER,L"Control Panel\\Cursors",role.schemeKey,
+                                 RRF_RT_REG_SZ|RRF_RT_REG_EXPAND_SZ,nullptr,file.data(),&bytes);
+        file.resize(status==ERROR_SUCCESS ? wcslen(file.c_str()) : 0);
+        // The built-in scheme can have empty values. Use a stock file only
+        // when the hotspot, bitmap and sampled animation all match.
+        if (file.empty() && (role.id==OCR_APPSTARTING || role.id==OCR_WAIT)) {
+            wchar_t dir[MAX_PATH]{};
+            auto len=GetWindowsDirectoryW(dir,MAX_PATH);
+            if (len && len<MAX_PATH)
+                file=std::wstring(dir)+(role.id==OCR_WAIT ? L"\\Cursors\\aero_busy.ani" : L"\\Cursors\\aero_working.ani");
+        }
+        if (file.size()>7 && file[1]==L':' && file[2]==L'\\' &&
+            _wcsicmp(file.c_str()+file.size()-4,L".ani")==0 &&
+            GetDriveTypeW(file.substr(0,3).c_str())==DRIVE_FIXED) {
+            auto width=int(before.bitmap[2] ? before.bitmap[2] : before.bitmap[3]);
+            auto saved=static_cast<HCURSOR>(LoadImageW(nullptr,file.c_str(),IMAGE_CURSOR,
+                                                      width,width,LR_LOADFROMFILE));
+            if (saved && pixels(saved)==before) return saved;
+            if (saved) DestroyCursor(saved);
+        }
+    }
+    if (!handle) return nullptr;
+    auto copy=static_cast<HCURSOR>(CopyImage(handle,IMAGE_CURSOR,0,0,0));
+    if (copy && copy!=handle && pixels(copy)==before) return copy;
+    if (copy && copy!=handle) DestroyCursor(copy);
+    return nullptr;
+}
+
 struct Change {
-    DWORD role=0;
+    Role role{};
     HCURSOR original=nullptr;
     CursorImage before,installed;
     bool changed=false;
     ~Change(){ if (original) DestroyCursor(original); }
-    bool prepare(DWORD id) {
-        role=id;
-        auto handle=current(role);
+    bool prepare(Role spec) {
+        role=spec;
+        auto handle=current(role.id);
         before=pixels(handle);
         if (before.empty()) return false;
-        original=CopyCursor(handle);
-        return original && pixels(original)==before;
+        original=backup(role,handle,before);
+        return original!=nullptr;
     }
     bool apply() {
-        if (pixels(current(role))!=before) return false;
-        auto cursor=drawCursor(role);
+        if (!original || pixels(current(role.id))!=before) return false;
+        auto cursor=drawCursor(role.id,std::clamp(GetSystemMetrics(SM_CXCURSOR),24,256));
         if (!cursor) return false;
         installed=pixels(cursor);
         if (installed.empty()) { DestroyCursor(cursor);return false; }
-        if (!SetSystemCursor(cursor,role)) return false;
+        if (installed==before) { DestroyCursor(cursor);return true; }
+        if (!SetSystemCursor(cursor,role.id)) return false;
         changed=true;
-        auto actual=pixels(current(role));
+        auto actual=pixels(current(role.id));
         if (actual.empty()) return false;
         if (actual!=installed) {
             // A driver may normalize the bitmap. Never leave an unverified
@@ -145,11 +263,18 @@ struct Change {
     bool restore() {
         if (!changed) return true;
         for (int n=0;n<3;++n) {
-            auto now=pixels(current(role));
+            auto now=pixels(current(role.id));
             if (now.empty()) continue;
-            if (now!=installed) return true; // User or another app picked a new theme.
-            HCURSOR copy=CopyCursor(original);
-            if (copy && SetSystemCursor(copy,role) && pixels(current(role))==before) return true;
+            if (now!=installed) {changed=false;return true;}
+            // SetSystemCursor consumes its input. Pass the real private
+            // handle, never a flattened copy of a multi-frame cursor.
+            auto saved=before.frames.empty() ? CopyCursor(original) : std::exchange(original,nullptr);
+            if (!saved) continue;
+            if (SetSystemCursor(saved,role.id) && pixels(current(role.id))==before) {
+                changed=false;
+                return true;
+            }
+            if (!before.frames.empty()) original=backup(role,nullptr,before);
         }
         return false;
     }
@@ -159,10 +284,18 @@ int serve(HANDLE owner,HANDLE ready,HANDLE stop) {
     HANDLE events[]{owner,stop};
     if (WaitForMultipleObjects(2,events,FALSE,0)!=WAIT_TIMEOUT) return 1;
     std::array<Change,std::size(roles)> changes;
-    for (size_t i=0;i<changes.size();++i) if (!changes[i].prepare(roles[i])) return 1;
+    for (size_t i=0;i<changes.size();++i) {
+        if (!changes[i].prepare(roles[i]) && roles[i].id==OCR_NORMAL) return 1;
+    }
     bool ok=true;
     for (auto &item:changes) {
-        if (WaitForMultipleObjects(2,events,FALSE,0)!=WAIT_TIMEOUT || !item.apply()) {
+        if (WaitForMultipleObjects(2,events,FALSE,0)!=WAIT_TIMEOUT) {
+            ok=false;
+            break;
+        }
+        // Extra roles depend on the OS and current theme. A missing one
+        // must not disable the ordinary pointer or the other animations.
+        if (!item.apply() && (!item.restore() || item.role.id==OCR_NORMAL)) {
             ok=false;
             break;
         }
@@ -175,9 +308,19 @@ int serve(HANDLE owner,HANDLE ready,HANDLE stop) {
 }
 } // namespace
 
-std::vector<CursorImage> cursorSnapshot() {
-    std::vector<CursorImage> result;
-    for (auto role:roles) result.push_back(pixels(current(role)));
+CursorSet cursorSnapshot() {
+    CursorSet result;
+    for (auto role:roles) result.emplace(role.id,pixels(current(role.id)));
+    return result;
+}
+
+CursorSet cursorPreview(int size) {
+    CursorSet result;
+    for(auto role:roles) {
+        auto preview=drawCursor(role.id,size);
+        result.emplace(role.id,pixels(preview));
+        if (preview) DestroyCursor(preview);
+    }
     return result;
 }
 
