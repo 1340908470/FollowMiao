@@ -91,6 +91,51 @@ struct PressHistory {
         return true
     }
 }
+// Some players hide the system cursor. Others leave it enabled but give it
+// a completely transparent image. Neither case requires reading the screen.
+struct PointerVisibility {
+    private typealias Query = @convention(c) () -> UInt32
+    // This Quartz query isn't exposed by recent SDKs. If the system no
+    // longer exports it, the cursor image test still works independently.
+    private static let query:Query? = {
+        guard let handle=dlopen(nil,RTLD_LAZY) else {return nil}
+        defer {dlclose(handle)}
+        guard let symbol=dlsym(handle,"CGCursorIsVisible") else {return nil}
+        return unsafeBitCast(symbol,to:Query.self)
+    }()
+    private var nextImageCheck=0.0
+    private var hasPixels=true
+
+    static func visibleImage(_ image:NSImage?)->Bool {
+        guard let image else {return true}
+        guard let cg=image.cgImage(forProposedRect:nil,context:nil,hints:nil) else {
+            return image.size.width>1 || image.size.height>1
+        }
+        let w=cg.width,h=cg.height
+        guard w>0,h>0,w<=512,h<=512 else {return true}
+        var rgba=[UInt8](repeating:0,count:w*h*4)
+        return rgba.withUnsafeMutableBytes { bytes -> Bool in
+            guard let canvas=CGContext(data:bytes.baseAddress,width:w,height:h,bitsPerComponent:8,
+                bytesPerRow:w*4,space:CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else {return true}
+            canvas.draw(cg,in:CGRect(x:0,y:0,width:w,height:h))
+            return stride(from:3,to:bytes.count,by:4).contains(where:{bytes[$0] != 0})
+        }
+    }
+
+    mutating func check(at now:Double)->Bool {
+        sample(at:now,shown:(Self.query?() ?? 1) != 0){NSCursor.currentSystem?.image}
+    }
+    mutating func sample(at now:Double,shown:Bool,image:()->NSImage?)->Bool {
+        guard shown else {nextImageCheck=0;return false}
+        if now>=nextImageCheck {
+            hasPixels=Self.visibleImage(image())
+            nextImageCheck=now+(hasPixels ? 0.08 : 0.04)
+        }
+        return hasPixels
+    }
+}
+
 final class Companion {
     let panel: NSPanel
     let view = PetView()
@@ -117,6 +162,10 @@ final class Companion {
     }
     private var history=PressHistory()
     private var pressed=0
+    private var visibility=PointerVisibility()
+    private var cursorHidden=false
+    private var ignoreUntilUp=0
+    private var acceptClicksFrom=0.0
     private var display: AnyObject?
     private var backupTimer: DispatchSourceTimer?
     private var gate:RefreshGate?
@@ -151,7 +200,7 @@ final class Companion {
             // Observe button presses. No scroll gestures, keyboard,
             // event taps, accessibility control or screen capture.
             events=NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.otherMouseDown]) { [weak self] e in
-                guard let self,e.buttonNumber<3 else {return}
+                guard let self,e.buttonNumber<3,!self.cursorHidden,e.timestamp>=self.acceptClicksFrom else {return}
                 // Keep the physical down location through the next display tick.
                 let p=e.window?.convertPoint(toScreen:e.locationInWindow) ?? e.locationInWindow
                 // A monitor in a separate process also sees clicks intended
@@ -170,8 +219,12 @@ final class Companion {
                 if queued && self.interval >= 1.0/30 && self.timer != nil { self.update() }
             }
             history=PressHistory()
+            visibility=PointerVisibility()
+            cursorHidden=false
+            ignoreUntilUp=0
             pressed=NSEvent.pressedMouseButtons
             last=ProcessInfo.processInfo.systemUptime
+            acceptClicksFrom=last
             schedule(1/60)
         } else {
             if let events {NSEvent.removeMonitor(events)}
@@ -230,6 +283,28 @@ final class Companion {
         if panel.isVisible { panel.orderOut(nil) }
         activeScreen=nil;clicks.removeAll();view.pendingFrame=nil
     }
+    // A hidden interval ends the previous gesture. A button held in a
+    // game must not turn into a strike or drag when the menu reappears.
+    func visibleButtons(_ buttons:Int,shown:Bool,now:Double)->Int? {
+        guard shown else {
+            if !cursorHidden {
+                cursorHidden=true
+                hide()
+                view.pose=""
+                history=PressHistory()
+            }
+            return nil
+        }
+        if cursorHidden {
+            cursorHidden=false
+            acceptClicksFrom=now
+            ignoreUntilUp=buttons
+            pressed=0
+            panel.alphaValue=1
+        }
+        ignoreUntilUp &= buttons
+        return buttons & ~ignoreUntilUp
+    }
     private func update(backup:Bool=false,signalGap:Double=0){
         let now=ProcessInfo.processInfo.systemUptime, dt=now-last
         last=now
@@ -237,7 +312,11 @@ final class Companion {
         timing?.backup=backup
         timing?.signalGap=signalGap
         defer {timing?.updateEnd=FrameTrace.time}
-        let p=NSEvent.mouseLocation,buttons=NSEvent.pressedMouseButtons
+        let shown=visibility.check(at:now)
+        guard let buttons=visibleButtons(NSEvent.pressedMouseButtons,shown:shown,now:now) else {
+            schedule(1/25);return
+        }
+        let p=NSEvent.mouseLocation
         let down=buttons & ~pressed
         pressed=buttons
         if insidePlayground(p) {

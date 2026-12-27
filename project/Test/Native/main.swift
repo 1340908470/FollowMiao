@@ -200,4 +200,44 @@ pet.excludedFrame=nil
 precondition(!pet.insidePlayground(overlap) && foregroundChecks==2)
 print("Active, stale and dismissed playground exclusions passed")
 pet.trace=nil
+
+// Synthetic system visibility and player cursors. Never hide the tester's
+// actual pointer, change the login session or order the test panel front.
+func cursorImage(_ size:Int,ink:Bool)->NSImage {
+    let canvas=CGContext(data:nil,width:size,height:size,bitsPerComponent:8,bytesPerRow:size*4,
+                         space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
+    canvas.clear(CGRect(x:0,y:0,width:size,height:size))
+    if ink {
+        canvas.setFillColor(red:1,green:0.75,blue:0,alpha:1)
+        canvas.fill(CGRect(x:0,y:0,width:1,height:1))
+    }
+    return NSImage(cgImage:canvas.makeImage()!,size:NSSize(width:size,height:size))
+}
+let transparent=cursorImage(32,ink:false), gold=cursorImage(32,ink:true)
+precondition(!PointerVisibility.visibleImage(cursorImage(1,ink:false)))
+precondition(PointerVisibility.visibleImage(cursorImage(1,ink:true)))
+precondition(PointerVisibility.visibleImage(nil))
+var detector=PointerVisibility()
+precondition(detector.sample(at:1,shown:true){gold})
+precondition(!detector.sample(at:1.01,shown:false){fatalError("No image needed while hidden")})
+precondition(detector.sample(at:1.02,shown:true){gold})
+precondition(!detector.sample(at:1.15,shown:true){transparent})
+precondition(detector.sample(at:1.21,shown:true){gold})
+let idlePoint=CGPoint(x:screen.minX+80,y:screen.minY+90)
+for _ in 0..<1200 {
+    time+=1.0/60
+    precondition(pet.position(dt:1/60,now:time,p:idlePoint,frame:screen,buttons:0,trigger:0,point:idlePoint) != nil)
+}
+precondition(pet.visibleButtons(0,shown:false,now:time)==nil)
+precondition(view.pose.isEmpty && !pet.panel.isVisible && view.pendingFrame==nil)
+precondition(pet.visibleButtons(1,shown:false,now:time+8)==nil)
+precondition(pet.visibleButtons(1,shown:true,now:time+10)==0)
+precondition(pet.visibleButtons(1,shown:true,now:time+10.1)==0)
+let resumed=CGPoint(x:screen.maxX-75,y:screen.maxY-85)
+precondition(pet.position(dt:1/60,now:time+10.1,p:resumed,frame:screen,buttons:0,trigger:0,point:resumed) != nil)
+precondition(abs(pet.panel.frame.midX-resumed.x)<56 && abs(pet.panel.frame.midY-resumed.y)<56)
+precondition(!view.pose.isEmpty && view.pose != "sleep" && view.pose != "drag")
+precondition(pet.visibleButtons(0,shown:true,now:time+10.2)==0)
+precondition(pet.visibleButtons(1,shown:true,now:time+10.3)==1)
+print("System-hidden and transparent cursors, idle panel, fresh position and held-button recovery OK")
 exit(misses==0 ? 0:1)

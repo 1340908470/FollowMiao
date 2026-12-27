@@ -4,6 +4,7 @@
 #include <objidl.h>
 #include <gdiplus.h>
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -189,6 +190,111 @@ static void testWeb() {
     require(ready,failed?"WebView2 navigation failed":"No ready message from embedded playground");
     puts("Bundled WebView2 playground and JS bridge ready");
 }
+static void testVisibility() {
+    auto now=Clock::now();
+    CURSORINFO info{};
+    info.cbSize=sizeof(info);
+    info.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+    CursorVisibility detector;
+    require(!detector.visible(info,now),"Hidden arrow still visible");
+    info.flags=CURSOR_SHOWING;
+    require(detector.visible(info,now),"Shown arrow missed");
+    info.flags=CURSOR_SUPPRESSED;
+    require(!detector.visible(info,now),"Touch-suppressed cursor missed");
+    info.flags=CURSOR_SHOWING;
+    info.hCursor=nullptr;
+    require(!detector.visible(info,now),"Null cursor missed");
+    // A transparent AND/XOR mask preserves both black and white.
+    // A single inverted, black or white pixel must stay visible.
+    BYTE mask[128],xorMask[128]{};
+    std::fill_n(mask,128,BYTE(255));
+    for (int n=0;n<4;++n) {
+        mask[0]=n&2?0x7f:0xff;
+        xorMask[0]=n&1?0x80:0;
+        info.hCursor=CreateCursor(nullptr,0,0,32,32,mask,xorMask);
+        require(info.hCursor!=nullptr,"Test cursor creation failed");
+        now+=std::chrono::seconds(1);
+        require(detector.visible(info,now)==(n!=0),"Transparent or monochrome cursor detection failed");
+        DestroyCursor(info.hCursor);
+    }
+    for (int id:{201,202}) {
+        info.hCursor=static_cast<HCURSOR>(LoadImageW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(id),
+                                                    IMAGE_CURSOR,32,32,LR_DEFAULTCOLOR));
+        now+=std::chrono::seconds(1);
+        require(detector.visible(info,now),"Gold animation treated as hidden");
+        info.flags=0;
+        require(!detector.visible(info,now),"Animated cursor still active when hidden");
+        info.flags=CURSOR_SHOWING;
+        require(detector.visible(info,now),"Stationary cursor not restored");
+        DestroyCursor(info.hCursor);
+    }
+    puts("Hidden, suppressed, transparent, monochrome and animated cursor visibility OK");
+}
+// Exercise the real desktop thread and layered window using a synthetic
+// pointer stream. No pointer warping, system cursor replacement or hooks.
+namespace {
+std::atomic<HWND> testLayer{};
+std::atomic<int> mode{};
+HCURSOR blankPointer=nullptr;
+BOOL WINAPI simulatedCursor(PCURSORINFO info) {
+    if (!testLayer) {
+        EnumThreadWindows(GetCurrentThreadId(),[](HWND w,LPARAM)->BOOL {
+            wchar_t name[64]{};
+            GetClassNameW(w,name,64);
+            if (!wcscmp(name,L"FollowMiao.Layer")) testLayer=w;
+            return TRUE;
+        },0);
+    }
+    const auto state=mode.load();
+    info->flags=state==1?0:CURSOR_SHOWING;
+    info->ptScreenPos={state<2?160:480,160};
+    info->hCursor=state==3?blankPointer:LoadCursorW(nullptr,IDC_ARROW);
+    return state!=4;
+}
+void testVisibilityPanel() {
+    BYTE mask[128],empty[128]{};
+    std::fill_n(mask,128,BYTE(255));
+    blankPointer=CreateCursor(nullptr,0,0,32,32,mask,empty);
+    require(blankPointer!=nullptr,"Missing transparent test cursor");
+    Desktop worker(simulatedCursor);
+    Settings settings;
+    worker.start(nullptr,settings);
+    auto waitFor=[&](int state,bool shown) {
+        mode=state;
+        auto start=Clock::now();
+        for (int i=0;i<240;++i) {
+            HWND w=testLayer.load();
+            if (w && !!IsWindowVisible(w)==shown) {
+                auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now()-start).count();
+                printf("Overlay state %d: %s in %lld ms\n",state,shown?"visible":"hidden",ms);
+                return;
+            }
+            Sleep(5);
+        }
+        throw std::runtime_error("Overlay visibility did not follow cursor");
+    };
+    waitFor(0,true);
+    waitFor(1,false);
+    waitFor(2,true);
+    RECT rect{};
+    require(GetWindowRect(testLayer.load(),&rect) && abs((rect.left+rect.right)/2-480)<70,
+            "Resumed at stale cursor position");
+    waitFor(3,false);
+    waitFor(2,true);
+    waitFor(4,false);
+    settings.enabled=false;
+    worker.update(settings);
+    mode=2;
+    Sleep(125);
+    require(!IsWindowVisible(testLayer.load()),"Pointer reappearance overrode manual pause");
+    settings.enabled=true;
+    worker.update(settings);
+    waitFor(2,true);
+    worker.stop();
+    DestroyCursor(blankPointer);
+    puts("Hidden, transparent, unavailable, recovery and manual pause on actual overlay OK");
+}
+}
 static void testCursorArt() {
     // Each of LoadImage and DrawIconEx can round the premultiplied channels
     // down by one when resampling. Native sizes must match exactly.
@@ -284,8 +390,11 @@ int main(int argc, char **argv) {
         const std::string option=argc==2?argv[1]:"";
         if (option=="--cursor" || option=="--drop-cursor-owner") {
             testCursor(option=="--drop-cursor-owner");
+        } else if (option=="--visibility") {
+            testVisibilityPanel();
         } else {
             testStartup();
+            testVisibility();
             testCursorArt();
             Engine engine;
             comparePixels(engine);

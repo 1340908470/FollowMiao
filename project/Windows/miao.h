@@ -45,7 +45,15 @@ public:
 };
 HWND panel();
 bool excluded(HWND owner, POINT point);
+class CursorVisibility {
+    HCURSOR sampled=nullptr;
+    Clock::time_point refresh{};
+    bool hasPixels=true;
+public:
+    bool visible(const CURSORINFO &info, Clock::time_point now);
+};
 class Desktop {
+    decltype(&GetCursorInfo) queryCursor;
     std::mutex mutex;
     Settings current;
     HANDLE wake = nullptr;
@@ -53,7 +61,7 @@ class Desktop {
     std::thread worker;
     void run(HWND owner);
 public:
-    Desktop();
+    explicit Desktop(decltype(&GetCursorInfo) query=GetCursorInfo);
     ~Desktop();
     void start(HWND owner, Settings initial);
     void update(Settings settings);

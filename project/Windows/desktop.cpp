@@ -15,13 +15,16 @@ struct Mouse {
     int last = 0;
     std::array<DWORD,3> fallback{};
     bool activity = false;
+    bool ignoreHeld = false;
     static int buttons() {
         return ((GetAsyncKeyState(VK_LBUTTON)&0x8000) ? 1 : 0)
             | ((GetAsyncKeyState(VK_RBUTTON)&0x8000) ? 2 : 0)
             | ((GetAsyncKeyState(VK_MBUTTON)&0x8000) ? 4 : 0);
     }
-    void clear() {
+    void clear(bool afterHide=false) {
         last = buttons();
+        ignoreHeld=afterHide && (last&1);
+        activity=false;
         clicks.clear();
         fallback.fill(0);
     }
@@ -44,6 +47,7 @@ struct Mouse {
                 activity=true;
             }
             if (mouse.usButtonFlags & up[i]) {
+                if (i==0) ignoreHeld=false;
                 last &= ~(1<<i);
                 fallback[i]=0;
                 activity=true;
@@ -59,7 +63,8 @@ struct Mouse {
                 fallback[i]=GetTickCount();
             }
         }
-        p.held=(pressed&1)!=0;
+        if (!(pressed&1)) ignoreHeld=false;
+        p.held=(pressed&1)!=0 && !ignoreHeld;
         if (!clicks.empty()) {
             p.button=clicks.front().button;
             p.down=clicks.front().where;
@@ -68,6 +73,43 @@ struct Mouse {
         activity=false;
     }
 };
+
+// Video players sometimes show a blank cursor instead of hiding it.
+// Compare its effect on two solid colors, so monochrome/inverted shapes
+// and real alpha cursors both work. Never read the desktop surface.
+bool drawsPixels(HCURSOR cursor) {
+    ICONINFO icon{};
+    if (!GetIconInfo(cursor,&icon)) return true;
+    BITMAP bm{};
+    const bool color=icon.hbmColor!=nullptr;
+    auto size=GetObjectW(color?icon.hbmColor:icon.hbmMask,sizeof(bm),&bm);
+    if (icon.hbmColor) DeleteObject(icon.hbmColor);
+    if (icon.hbmMask) DeleteObject(icon.hbmMask);
+    const int w=bm.bmWidth, h=color?bm.bmHeight:bm.bmHeight/2;
+    if (!size || w<=0 || h<=0 || w>512 || h>512) return true;
+    BITMAPINFO bi{};
+    bi.bmiHeader={sizeof(BITMAPINFOHEADER),w,-h,1,32,BI_RGB};
+    HDC dc=CreateCompatibleDC(nullptr);
+    if (!dc) return true;
+    void *data=nullptr;
+    auto dib=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,&data,nullptr,0);
+    auto old=dib?SelectObject(dc,dib):nullptr;
+    bool painted=true;
+    if (old && data) {
+        auto pixels=static_cast<DWORD*>(data);
+        for (DWORD bg:{0xff000000u,0xffffffffu}) {
+            std::fill_n(pixels,w*h,bg);
+            if (!DrawIconEx(dc,0,0,cursor,w,h,0,nullptr,DI_NORMAL)) {painted=true;break;}
+            GdiFlush();
+            painted=std::any_of(pixels,pixels+w*h,[bg](DWORD pixel){return ((pixel^bg)&0xffffff)!=0;});
+            if (painted) break;
+        }
+    }
+    if (old) SelectObject(dc,old);
+    if (dib) DeleteObject(dib);
+    DeleteDC(dc);
+    return painted;
+}
 
 LRESULT CALLBACK panelProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg==WM_NCHITTEST) return HTTRANSPARENT;
@@ -102,6 +144,21 @@ struct Overlay {
 };
 } // namespace
 
+bool CursorVisibility::visible(const CURSORINFO &info, Clock::time_point now) {
+    if (!(info.flags&CURSOR_SHOWING) || (info.flags&CURSOR_SUPPRESSED) || !info.hCursor) {
+        sampled=nullptr;
+        return false;
+    }
+    // Native visibility changes are immediate. Avoid creating GDI objects
+    // every frame while still allowing an in-place cursor replacement.
+    if (sampled!=info.hCursor || now>=refresh) {
+        sampled=info.hCursor;
+        hasPixels=drawsPixels(sampled);
+        refresh=now+std::chrono::milliseconds(hasPixels?300:60);
+    }
+    return hasPixels;
+}
+
 HWND panel() {
     static const auto name=L"FollowMiao.Layer";
     static const ATOM atom=[] {
@@ -122,7 +179,8 @@ bool excluded(HWND owner, POINT p) {
     // WebView2 lives in another process. Check the top-level host, not the PID.
     return GetAncestor(WindowFromPoint(p),GA_ROOT)==owner;
 }
-Desktop::Desktop() : wake(CreateEventW(nullptr,FALSE,FALSE,nullptr)) {}
+Desktop::Desktop(decltype(&GetCursorInfo) query)
+    : queryCursor(query), wake(CreateEventW(nullptr,FALSE,FALSE,nullptr)) {}
 Desktop::~Desktop() { stop(); if (wake) CloseHandle(wake); }
 void Desktop::start(HWND owner, Settings initial) {
     if (!wake) throw std::runtime_error("Cannot create desktop event");
@@ -151,6 +209,7 @@ void Desktop::run(HWND owner) {
     if (!overlay.cat) throw std::runtime_error("Cannot create desktop overlay");
     Engine engine;
     Mouse input;
+    CursorVisibility visibility;
     Settings s;
     HMONITOR monitor=nullptr;
     MONITORINFOEXW info{};
@@ -158,7 +217,7 @@ void Desktop::run(HWND owner) {
     UINT dpi=96;
     int hz=60;
     POINT previous{};
-    bool restart=true, active=false, running=false;
+    bool restart=true, active=false, running=false, cursorHidden=false;
     double alpha=1;
     auto last=Clock::now(), moved=last, next=last, refresh=last;
     for (;;) {
@@ -169,6 +228,7 @@ void Desktop::run(HWND owner) {
         }
         if (s.enabled!=running) {
             running=s.enabled;
+            cursorHidden=false;
             overlay.listen(running);
             if (!running) overlay.hide();
             restart=true;
@@ -179,7 +239,7 @@ void Desktop::run(HWND owner) {
         // Bound the amount of work in one pass, including on high-polling mice.
         for (int n=0; n<256 && PeekMessageW(&msg,nullptr,0,0,PM_REMOVE); ++n) {
             if (msg.message==WM_QUIT) return;
-            if (msg.message==WM_INPUT && running)
+            if (msg.message==WM_INPUT && running && !cursorHidden)
                 input.input(reinterpret_cast<HRAWINPUT>(msg.lParam),msg.pt,msg.time);
             if (msg.message==WM_DISPLAYCHANGE || msg.message==WM_DPICHANGED) monitor=nullptr;
             DispatchMessageW(&msg);
@@ -193,8 +253,29 @@ void Desktop::run(HWND owner) {
             overlay.wait(wake,Seconds(next-now).count());
             continue;
         }
+        CURSORINFO cursor{};
+        cursor.cbSize=sizeof(cursor);
+        if (!queryCursor(&cursor) || !visibility.visible(cursor,now)) {
+            if (!cursorHidden) {
+                cursorHidden=true;
+                overlay.hide();
+                overlay.listen(false);
+                input.clear();
+                restart=true;
+                alpha=1;
+                monitor=nullptr;
+            }
+            next=now+std::chrono::milliseconds(40);
+            continue;
+        }
+        if (cursorHidden) {
+            cursorHidden=false;
+            input.clear(true);
+            overlay.listen(true);
+        }
         Sample p;
-        HMONITOR screen = GetCursorPos(&p.mouse) ? MonitorFromPoint(p.mouse,MONITOR_DEFAULTTONULL) : nullptr;
+        p.mouse=cursor.ptScreenPos;
+        HMONITOR screen=MonitorFromPoint(p.mouse,MONITOR_DEFAULTTONULL);
         if (!screen || excluded(owner,p.mouse)) {
             overlay.hide();
             restart=true;

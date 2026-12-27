@@ -1,8 +1,10 @@
-跟屁喵  ·  FollowMiao  1.2.0  |  Windows x64
+跟屁喵  ·  FollowMiao  1.2.1  |  Windows x64
 
 若已运行旧版，请先右键托盘猫咪，选择「退出跟屁喵」。只关闭窗口仍会留在托盘。
 解压新版后双击 FollowMiao.exe。程序会沿用本机偏好。无需管理员权限、Node.js 或 Python。
 关闭互动窗口，小猫仍会在其他应用中跟随。桌面小猫不会拦截点击。
+游戏或播放器隐藏系统指针时，桌面小猫也会隐藏。指针回来时，小猫会在指针旁重新出现。
+只要指针可见，小猫在全屏下仍会跟随。手动暂停后，指针再次出现不会自动恢复跟随。
 在任务栏通知区域找到黄色猫咪图标（也可能在折叠菜单里），单击打开互动区，
 右键可切换跟随、猫咪、大小、速度、减少动态效果、金点指针、开机自启动或退出。
 再次打开程序也能找回互动窗口。在偏好设置底部也可以点「退出跟屁喵」。
@@ -27,5 +29,5 @@ https://developer.microsoft.com/microsoft-edge/webview2/
 
 偏好和 WebView2 缓存保存在 %LOCALAPPDATA%\FollowMiao。
 应用未进行代码签名。请从下方项目的正式发布页下载，核对 SHA-256。
-源码与许可证  https://github.com/1340908470/FollowMiao/tree/v1.2.0
+源码与许可证  https://github.com/1340908470/FollowMiao/tree/v1.2.1
 GPL-3.0-only。随包提供 LICENSE 和依赖许可声明。

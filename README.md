@@ -4,15 +4,17 @@
 
 ![跟屁喵的七个动作，从左到右是坐好、飞奔、拍击、抱抱、扑球、伸懒腰和打盹](docs/poses.png)
 
-[下载 Windows x64 1.2.0](https://github.com/1340908470/FollowMiao/releases/download/v1.2.0/FollowMiao-1.2.0-windows-x64.zip) · [下载 macOS 1.2.0（Apple 芯片）](https://github.com/1340908470/FollowMiao/releases/download/v1.2.0/FollowMiao-1.2.0-macos-arm64.zip) · [下载离线网页 1.2.0](https://github.com/1340908470/FollowMiao/releases/download/v1.2.0/FollowMiao-1.2.0-web.zip) · [开发与测试](#开发与测试) · [GPLv3](LICENSE)
+[下载 Windows x64 1.2.1](https://github.com/1340908470/FollowMiao/releases/download/v1.2.1/FollowMiao-1.2.1-windows-x64.zip) · [下载 macOS 1.2.1（Apple 芯片）](https://github.com/1340908470/FollowMiao/releases/download/v1.2.1/FollowMiao-1.2.1-macos-arm64.zip) · [下载离线网页 1.2.1](https://github.com/1340908470/FollowMiao/releases/download/v1.2.1/FollowMiao-1.2.1-web.zip) · [开发与测试](#开发与测试) · [GPLv3](LICENSE)
+
+**桌面小猫跟随指针一起显隐。** 游戏或视频播放器隐藏系统指针时，睡着的小猫也会一起消失。指针重新出现后，小猫从当前位置继续跟随，不会补拍隐藏期间的点击。全屏时指针仍可见，小猫就继续跟随。手动暂停优先。
 
 **开机自启动默认关闭。** 在偏好设置、Windows 托盘右键菜单或 Mac 菜单栏猫爪中打开「开机自启动」。下次登录当前账户时，小猫会在后台运行，保留上次的跟随或暂停状态。手动打开应用才会显示互动窗口。关闭同一开关即可移除登录项，退出应用只结束本次运行。
 
 ## Windows 桌面版
 
-下载 [Windows x64 便携包 1.2.0（构建 24）](https://github.com/1340908470/FollowMiao/releases/download/v1.2.0/FollowMiao-1.2.0-windows-x64.zip)，完整解压后双击 `FollowMiao.exe`。升级前请先右键托盘猫咪，选择「退出跟屁喵」。新版会沿用本机偏好。
+下载 [Windows x64 便携包 1.2.1（构建 25）](https://github.com/1340908470/FollowMiao/releases/download/v1.2.1/FollowMiao-1.2.1-windows-x64.zip)，完整解压后双击 `FollowMiao.exe`。升级前请先右键托盘猫咪，选择「退出跟屁喵」。新版会沿用本机偏好。
 
-面向 Windows 10/11 x64，已在 Windows 11 实测。程序未签名，可在 [发布页](https://github.com/1340908470/FollowMiao/releases/tag/v1.2.0) 核对 SHA-256。运行不需要管理员权限、Python 或 Node.js。
+面向 Windows 10/11 x64，已在 Windows 11 实测。程序未签名，可在 [发布页](https://github.com/1340908470/FollowMiao/releases/tag/v1.2.1) 核对 SHA-256。运行不需要管理员权限、Python 或 Node.js。
 
 - **暂停与退出**　关掉互动窗口后，桌面小猫会继续跟随。单击任务栏通知区域的猫咪图标可重新打开窗口，右键可以暂停、换猫、调速或退出。也可以在偏好设置底部点「退出跟屁喵」。
 - **桌面金点指针**　默认保留原生指针。在偏好设置或托盘菜单中开启后，当前桌面的箭头、文字、链接、缩放等 18 种系统指针会临时变成金点。金点右上角转圈表示「后台工作」，围着金点转圈表示「忙碌」。系统自动滚动、应用自绘和无法可靠备份的自定义指针保留原样。关闭选项、暂停跟随或退出会还原。
@@ -23,7 +25,7 @@
 
 ## 离线试玩
 
-解压 [离线网页包](https://github.com/1340908470/FollowMiao/releases/download/v1.2.0/FollowMiao-1.2.0-web.zip)，用浏览器打开 `site/reach.html`。网页不需要安装依赖，鼠标跟随只在页面内生效。
+解压 [离线网页包](https://github.com/1340908470/FollowMiao/releases/download/v1.2.1/FollowMiao-1.2.1-web.zip)，用浏览器打开 `site/reach.html`。网页不需要安装依赖，鼠标跟随只在页面内生效。
 
 | 想试什么 | 操作 |
 | --- | --- |
@@ -34,7 +36,7 @@
 
 ## macOS 桌面版
 
-适用于 Apple 芯片和 macOS 13 或更高版本。下载 [Mac 版 ZIP](https://github.com/1340908470/FollowMiao/releases/download/v1.2.0/FollowMiao-1.2.0-macos-arm64.zip)，在 Mac 上解压，把「跟屁喵.app」拖进「应用程序」并打开。应用使用临时签名，未经 Apple 公证。如果首次打开时系统提示无法验证开发者，请先核对 [SHA-256](https://github.com/1340908470/FollowMiao/releases/download/v1.2.0/SHA256SUMS.txt) 并参阅 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。
+适用于 Apple 芯片和 macOS 13 或更高版本。下载 [Mac 版 ZIP](https://github.com/1340908470/FollowMiao/releases/download/v1.2.1/FollowMiao-1.2.1-macos-arm64.zip)，在 Mac 上解压，把「跟屁喵.app」拖进「应用程序」并打开。应用使用临时签名，未经 Apple 公证。如果首次打开时系统提示无法验证开发者，请先核对 [SHA-256](https://github.com/1340908470/FollowMiao/releases/download/v1.2.1/SHA256SUMS.txt) 并参阅 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。
 
 在「应用程序」里打开跟屁喵后即可选择开机自启动。如果菜单显示「待允许」，点该项可打开系统设置，允许跟屁喵在登录时打开，或移除该登录项。
 
